@@ -61,26 +61,19 @@ fs::path cache_file(const std::string& id) { return paths::cache_dir() / "models
 std::vector<ProviderInfo> builtin() {
   std::vector<ProviderInfo> out;
 
-  // OpenCode Zen (OPENCODE_API_KEY or `shaman auth login opencode`); some of its models cost nothing.
-  // SHAMAN_ZEN_URL points at a mock or proxy, handy for debugging and tests.
-  const char* zen_url = std::getenv("SHAMAN_ZEN_URL");
-  auto zen = make("opencode", "OpenCode Zen", Api::openai_chat, zen_url && *zen_url ? zen_url : "https://opencode.ai/zen/v1",
-                  {"OPENCODE_API_KEY"}, "https://opencode.ai/zen",
-                  {free_model("big-pickle", "Big Pickle", 200'000, 32'000),
-                   free_model("space-bunny-free", "Space Bunny"),
-                   free_model("nemotron-3-ultra-free", "Nemotron 3 Ultra"),
-                   free_model("longcat-2.5-preview-free", "LongCat 2.5 Preview"),
-                   free_model("mimo-v2.6-flash-free", "MiMo V2.6 Flash"),
-                   free_model("mimo-v2.5-free", "MiMo V2.5"),
-                   free_model("ling-3.0-flash-fin-free", "Ling 3.0 Flash Fin"),
-                   free_model("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning")});
-  for (auto& m : anthropic_models(Api::anthropic_messages)) zen.models.push_back(m);
-  zen.models.push_back(paid("deepseek-v4-pro", "DeepSeek V4 Pro", 128'000, 16'384, 1.74, 3.48, false));
-  zen.models.push_back(paid("qwen3.8-max", "Qwen3.8 Max", 256'000, 32'000, 2, 6, false));
-  zen.models.push_back(paid("kimi-k3", "Kimi K3", 256'000, 32'000, 3, 15, false));
-  zen.models.push_back(paid("glm-5.3", "GLM 5.3", 200'000, 32'000, 1.4, 4.4, false));
-  out.push_back(std::move(zen));
-
+  // OpenCode Zen provider retained for API-key paid models only; free models unavailable outside OpenCode.
+  {
+    const char* zen_url = std::getenv("SHAMAN_ZEN_URL");
+    auto zen = make("opencode", "OpenCode Zen", Api::openai_chat,
+                    zen_url && *zen_url ? zen_url : "https://opencode.ai/zen/v1",
+                    {"OPENCODE_API_KEY"}, "https://opencode.ai/zen", {});
+    for (auto& m : anthropic_models(Api::anthropic_messages)) zen.models.push_back(m);
+    zen.models.push_back(paid("deepseek-v4-pro", "DeepSeek V4 Pro", 128'000, 16'384, 1.74, 3.48, false));
+    zen.models.push_back(paid("qwen3.8-max", "Qwen3.8 Max", 256'000, 32'000, 2, 6, false));
+    zen.models.push_back(paid("kimi-k3", "Kimi K3", 256'000, 32'000, 3, 15, false));
+    zen.models.push_back(paid("glm-5.3", "GLM 5.3", 200'000, 32'000, 1.4, 4.4, false));
+    out.push_back(std::move(zen));
+  }
   out.push_back(make("anthropic", "Anthropic", Api::anthropic_messages, "https://api.anthropic.com/v1",
                      {"ANTHROPIC_API_KEY"}, "https://console.anthropic.com/settings/keys", anthropic_models()));
   // The Responses API keeps reasoning models' reasoning across tool calls.
@@ -104,19 +97,7 @@ std::vector<ProviderInfo> builtin() {
   out.push_back(make("mistral", "Mistral", Api::openai_chat, "https://api.mistral.ai/v1", {"MISTRAL_API_KEY"},
                      "https://console.mistral.ai/api-keys"));
 
-  // GitHub Models: free (rate-limited) models for any GitHub account. Uses your `gh` login, a token with the
-  // Models permission, or GITHUB_TOKEN in GitHub Actions (with `permissions: models: read`).
-  {
-    auto gh = make("github", "GitHub Models", Api::openai_chat, "https://models.github.ai/inference",
-                   {"GITHUB_MODELS_TOKEN", "GITHUB_TOKEN"}, "https://github.com/settings/personal-access-tokens/new",
-                   {free_model("openai/gpt-4.1", "GPT-4.1 (GitHub)", 128'000, 16'384),
-                    free_model("openai/gpt-4.1-mini", "GPT-4.1 mini (GitHub)", 128'000, 16'384),
-                    free_model("deepseek/deepseek-v3-0324", "DeepSeek V3 (GitHub)", 128'000, 8'192),
-                    free_model("meta/llama-4-maverick-17b-128e-instruct-fp8", "Llama 4 Maverick (GitHub)", 128'000, 8'192)});
-    gh.headers = {{"X-GitHub-Api-Version", "2022-11-28"}};
-    if (process::which("gh")) gh.key_command = "gh auth token";
-    out.push_back(gh);
-  }
+  // GitHub Models: retired (endpoint now returns 200 OK with no body) - removed.
 
   // More OpenAI-compatible services; any model id they serve works (see `shaman models --refresh`).
   struct Compat { const char *id, *name, *base, *env, *url; };
@@ -224,7 +205,7 @@ Result<std::vector<ModelInfo>> refresh(const ProviderInfo& p, const std::string&
       if (!chat_model(id)) continue;
       ModelInfo info{id, m.value("display_name", m.value("name", id))};
       // Zen marks free models by id; everything else is assumed paid.
-      info.is_free = p.id == "opencode" && (id == "big-pickle" || id.ends_with("-free"));
+      info.is_free = false;
       out.push_back(info);
     }
   } catch (const Json::exception& e) {

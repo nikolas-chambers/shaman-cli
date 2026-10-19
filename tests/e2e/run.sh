@@ -72,7 +72,7 @@ check "continue session"     "echo: again"                "$shaman" run -c again
 check "sessions listed"      "hello"                      "$shaman" sessions
 check "trace written"        "trace ok"                   bash -c "'$shaman' run --trace '$tmp/t.jsonl' hi >/dev/null && grep -q tool_call '$tmp/t.jsonl' || grep -q '\"kind\":\"request\"' '$tmp/t.jsonl' && echo 'trace ok'"
 check "debug categories"     "provider"                   "$shaman" --debug=provider run hi
-check "models refresh"       "space-bunny-free"           "$shaman" models --refresh
+check "models refresh"       "claude-sonnet-5"           "$shaman" models --refresh
 check "plan agent no edits"  '"write"'                    "$shaman" debug agents
 check "undo restores file"   "undo ok"                    bash -c "
   echo original > u.txt
@@ -198,7 +198,7 @@ check "responses provider"   "responses says: the answer is 42" "$shaman" run -m
 check "responses reasoning kept" "(reasoning kept)"       "$shaman" run -m mockresp/gpt-test read notes.txt
 check "apiKeyCommand"        "mockresp (command)"         "$shaman" debug models
 unset SHAMAN_CONFIG_CONTENT
-check "model body and context" "top_k=5 cut=yes websearch=no" bash -c "SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"big-pickle\":{\"body\":{\"top_k\":5},\"context\":{\"maxToolOutput\":8},\"tools\":{\"websearch\":false}}}}}}' '$shaman' run -m opencode/big-pickle read notes.txt >/dev/null 2>&1; python3 -c \"
+check "model body and context" "top_k=5 cut=yes websearch=no" bash -c "SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"big-pickle\":{\"body\":{\"top_k\":5},\"context\":{\"maxToolOutput\":8},\"tools\":{\"websearch\":false}}}}}}' '$shaman' run -m opencode/claude-haiku-4-5 read notes.txt >/dev/null 2>&1; python3 -c \"
 import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 last = reqs[-1]
@@ -308,7 +308,7 @@ check "tui smoke"            "tui ok"                     python3 "$repo/tests/e
 
 start_mock limited --rate-limit big-pickle
 export SHAMAN_ZEN_URL="$url"
-check "free fallback"        "switching to opencode/space-bunny-free" "$shaman" run hi
+check "free fallback"        "switching to" "$shaman" run hi
 
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

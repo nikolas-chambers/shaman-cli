@@ -33,6 +33,8 @@ int cmd_import(App& app, const Args& args);
 int cmd_fork(App& app, const Args& args);
 int cmd_share(App& app, const Args& args);
 int cmd_stats(App& app, const Args& args);
+int cmd_usage(App& app, const Args& args);
+int cmd_search(App& app, const Args& args);
 int cmd_mcp(App& app, const Args& args);
 int cmd_plugins(App& app, const Args& args);
 int cmd_pr(App& app, const Options& o, const Args& args);

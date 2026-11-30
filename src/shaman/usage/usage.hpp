@@ -25,6 +25,13 @@ struct Check {
   std::string reason;  // human-readable when !allowed
 };
 
+struct Report {
+  int64_t minute_requests = 0;
+  int64_t minute_tokens = 0;
+  int64_t day_requests = 0;
+  int64_t day_tokens = 0;
+};
+
 // Small, file-backed sliding-window counter shared by all shaman processes
 // using the same data directory. File locking makes concurrent CLIs safe.
 class Tracker {
@@ -35,6 +42,7 @@ class Tracker {
   Check check(const std::string& key, const Limits& limits, int64_t estimated_tokens);
   // Add the tokens a successful response actually used.
   void record(const std::string& key, const llm::Usage& usage);
+  Report report(const std::string& key);
 
  private:
   std::filesystem::path file_;

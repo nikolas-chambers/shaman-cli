@@ -14,6 +14,7 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
   "model": "opencode/big-pickle",           // provider/model; default: picked from providers with a key ($SHAMAN_MODEL also works)
   "default_agent": "build",
   "free_fallback": true,                    // rate-limited no-cost model -> the next one
+  "deferTools": false,                      // send tool-name stubs + tool_search instead of every full JSON schema
   "snapshot": true,                         // git-backed /undo of file changes
   "instructions": ["docs/CONVENTIONS.md"],  // SHAMAN.md or AGENTS.md load automatically
 
@@ -161,6 +162,8 @@ you give:
 | `temperature` | default temperature (an agent's own setting wins) |
 | `body` | extra JSON merged into each request, for provider-specific knobs |
 | `tools` | turn tools off for this model, e.g. `{"*": false, "read": true, "edit": true, "bash": true}` for a small model |
+| `responseFormat` | structured output request for OpenAI-compatible endpoints, e.g. `{"type":"json_object"}` or a JSON-schema `{"type":"json_schema","json_schema":{...}}` |
+| `toolChoice` | `auto`, `none`, `required` or `tool:<name>`; Anthropic accepts `auto`, `none`, `any`, `tool:<name>` |
 | `context` | a number (window size) or an object: `window`, `limit` (use at most this many tokens), `pruneAt` (default 0.6: stub out old tool outputs above this share), `compactAt` (0.85: summarise), `keepToolOutputs` (6), `maxToolOutput` (characters per tool result) |
 | `limits` | `rpm`, `rpd`, `tpm`, `tpd` rate/token budgets (0 disables a check). Also accepted on the provider as a default. Counters are kept in `data/usage.json` and shared by all shaman processes; when a budget is full, shaman reports how long to wait and switches to a fallback model instead of sending a call that will fail. `retry-after` / `x-ratelimit-reset-after` from a 429 is honoured, up to 30s |
 
@@ -192,7 +195,10 @@ Shell commands that run at points in the agent loop, for rules you want enforced
   "UserPromptSubmit": [{ "command": "git status --short" }],
   "SessionStart":     [{ "command": "cat docs/STATUS.md" }],
   "Stop":             [{ "command": "make -s test >/dev/null 2>&1 || { echo 'tests are failing' >&2; exit 2; }" }],
-  "Notification":     [{ "command": "notify-send shaman \"$(jq -r .message)\"" }]
+  "Notification":     [{ "command": "notify-send shaman \"$(jq -r .message)\"" }],
+  "PreCompact":       [{ "command": "echo 'keep the api version in the summary'" }],
+  "SubagentStop":     [{ "command": "cat >> .shaman/subagents.jsonl" }],
+  "SessionEnd":       [{ "command": "echo session finished >> .shaman/log" }]
 }
 ```
 
@@ -204,6 +210,9 @@ Shell commands that run at points in the agent loop, for rules you want enforced
 | `SessionStart` | first message of a session | stdout is added as context |
 | `Stop` | when the agent is about to finish | it keeps working with the reason as feedback (at most 3 times per turn) |
 | `Notification` | when shaman needs your permission | (ignored) |
+| `PreCompact` | before the conversation is summarised | compaction is cancelled; stdout is added to the summary request |
+| `SubagentStop` | when a synchronous or background subagent finishes | (ignored) |
+| `SessionEnd` | when a runner finishes (includes usage totals) | (ignored) |
 
 `matcher` is a case-insensitive regex over the tool name (empty or `*` matches all). Each command runs through the
 shell in the project root with the event as JSON on stdin (`hook_event_name`, `session_id`, `cwd`, `tool_name`,

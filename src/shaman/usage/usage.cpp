@@ -155,4 +155,23 @@ void Tracker::record(const std::string& key, const llm::Usage& usage) {
   save(file_, root);
 }
 
+Report Tracker::report(const std::string& key) {
+  Report r;
+  if (key.empty()) return r;
+  Lock lock(file_.string() + ".lock");
+  Json root = load(file_);
+  Json entry = root.value("keys", Json::object()).value(key, Json::object());
+  if (entry.value("day", "") != today()) return r;
+  int64_t now = now_s();
+  for (auto& v : entry.value("requests", Json::array()))
+    if (v.is_number_integer() && now - v.get<int64_t>() < 60) ++r.minute_requests;
+  for (auto& v : entry.value("tokens", Json::array())) {
+    if (!v.is_array() || v.size() != 2 || !v[0].is_number_integer() || !v[1].is_number_integer()) continue;
+    if (now - v[0].get<int64_t>() < 60) r.minute_tokens += v[1].get<int64_t>();
+  }
+  r.day_requests = entry.value("day_requests", int64_t(0));
+  r.day_tokens = entry.value("day_tokens", int64_t(0));
+  return r;
+}
+
 }  // namespace shaman::usage

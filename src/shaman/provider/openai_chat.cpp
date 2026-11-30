@@ -62,6 +62,8 @@ Json openai_chat_body(const ChatRequest& req) {
                        {"function", {{"name", t.name}, {"description", t.description}, {"parameters", t.parameters}}}});
     body["tools"] = tools;
   }
+  if (req.response_format.is_object()) body["response_format"] = req.response_format;
+  if (!req.tool_choice.empty()) body["tool_choice"] = req.tool_choice;
   if (req.temperature) body["temperature"] = *req.temperature;
   if (req.max_tokens > 0) body["max_tokens"] = req.max_tokens;
   if (!req.reasoning_effort.empty()) body["reasoning_effort"] = req.reasoning_effort;

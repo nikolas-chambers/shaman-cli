@@ -58,6 +58,8 @@ check() {  # check <name> <expected substring> <command...>
 
 check "no provider set up"   "no model provider is set up" env -u GITHUB_TOKEN -u GITHUB_MODELS_TOKEN -u OPENCODE_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENROUTER_API_KEY PATH=/usr/bin:/bin "$shaman" run hi
 check "dead provider fails fast" "fast"                     bash -c "s=\$(date +%s); env -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_MODELS_TOKEN PATH=/usr/bin:/bin SHAMAN_ZEN_URL=http://127.0.0.1:9 '$shaman' run hi >/dev/null 2>&1; [ \$((\$(date +%s) - s)) -lt 10 ] && echo fast || echo slow"
+# The mock speaks chat completions for generic model ids; pin the default away from Zen's Claude models.
+export SHAMAN_MODEL=opencode/chat-test
 start_mock main
 export SHAMAN_ZEN_URL="$url"
 check "plain reply"          "echo: hello"                "$shaman" run hello
@@ -70,6 +72,7 @@ check "read-only bash ok"    "[exit code 0]"              "$shaman" run --format
 check "doom loop guard"      "identical tool call"        "$shaman" run --format json loop
 check "continue session"     "echo: again"                "$shaman" run -c again
 check "sessions listed"      "hello"                      "$shaman" sessions
+check "session search"       "again"                      "$shaman" search again
 check "trace written"        "trace ok"                   bash -c "'$shaman' run --trace '$tmp/t.jsonl' hi >/dev/null && grep -q tool_call '$tmp/t.jsonl' || grep -q '\"kind\":\"request\"' '$tmp/t.jsonl' && echo 'trace ok'"
 check "debug categories"     "provider"                   "$shaman" --debug=provider run hi
 check "models refresh"       "claude-sonnet-5"           "$shaman" models --refresh
@@ -105,6 +108,10 @@ check "multiedit untouched"  "alpha"                      cat multi.txt
 check "read survives -c"     "Applied 2 edits"            "$shaman" run -c --yolo 'call multiedit {"filePath":"multi.txt","edits":[{"oldString":"alpha","newString":"A"},{"oldString":"gamma","newString":"G"}]}'
 check "multiedit result"     "A"                          head -1 multi.txt
 check "batch parallel reads" "=== 2 grep"                 "$shaman" run 'call batch {"calls":[{"tool":"read","input":{"filePath":"notes.txt"}},{"tool":"grep","input":{"pattern":"answer"}}]}'
+check "automatic parallel tools" "2 results"                bash -c "'$shaman' run --format json parallel | python3 -c \"
+import json,sys
+names=[json.loads(l).get('name') for l in sys.stdin if l.startswith('{')]
+print('2 results' if 'read' in names and 'glob' in names else 'no')\""
 check "batch refuses writes" "not allowed in batch"       "$shaman" run 'call batch {"calls":[{"tool":"bash","input":{"command":"ls"}}]}'
 check "http tool"            "HTTP 200"                   "$shaman" run "call http {\"url\":\"$url/models\"}"
 check "question without tty" "no user is available"       "$shaman" run 'call question {"question":"Which?","options":["a","b"]}'
@@ -197,8 +204,19 @@ export SHAMAN_CONFIG_CONTENT='{"provider":{"mockresp":{"api":"responses","baseUR
 check "responses provider"   "responses says: the answer is 42" "$shaman" run -m mockresp/gpt-test --effort off read notes.txt
 check "responses reasoning kept" "(reasoning kept)"       "$shaman" run -m mockresp/gpt-test read notes.txt
 check "apiKeyCommand"        "mockresp (command)"         "$shaman" debug models
+check "stable system prefix" "no date/model"              bash -c "'$shaman' debug prompt | grep -Eq '(^| )date:|^model:' && echo bad || echo 'no date/model'"
+check "deferred tool schemas" "yes"                       bash -c "env SHAMAN_CONFIG_CONTENT='{\"deferTools\":true}' '$shaman' run hello >/dev/null 2>&1; python3 -c \"
+import json
+reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
+tools = {t['function']['name']: t['function'] for t in reqs[-1].get('tools', [])}
+print('yes' if 'tool_search' in tools and not tools.get('read', {}).get('parameters', {}).get('properties') else 'no')\""
+check "structured output and tool choice" "yes" bash -c "env SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"chat-test\":{\"responseFormat\":{\"type\":\"json_object\"},\"toolChoice\":\"none\"}}}}}' '$shaman' run hi >/dev/null 2>&1; python3 -c \"
+import json
+reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
+last = reqs[-1]
+print('yes' if last.get('response_format', {}).get('type') == 'json_object' and last.get('tool_choice') == 'none' else 'no')\""
 unset SHAMAN_CONFIG_CONTENT
-check "model body and context" "top_k=5 cut=yes websearch=no" bash -c "SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"big-pickle\":{\"body\":{\"top_k\":5},\"context\":{\"maxToolOutput\":8},\"tools\":{\"websearch\":false}}}}}}' '$shaman' run -m opencode/claude-haiku-4-5 read notes.txt >/dev/null 2>&1; python3 -c \"
+check "model body and context" "top_k=5 cut=yes websearch=no" bash -c "SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"chat-test\":{\"body\":{\"top_k\":5},\"context\":{\"maxToolOutput\":8},\"tools\":{\"websearch\":false}}}}}}' '$shaman' run -m opencode/chat-test read notes.txt >/dev/null 2>&1; python3 -c \"
 import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 last = reqs[-1]
@@ -213,6 +231,7 @@ check "hook blocks a tool"   "blocked by hook: no shell today" env SHAMAN_CONFIG
 check "hook gets tool json"  '"tool_response"'            bash -c "SHAMAN_CONFIG_CONTENT='{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"glob\",\"command\":\"cat > $tmp/post.json\"}]}}' '$shaman' run 'call glob {\"pattern\":\"*.x\"}' >/dev/null 2>&1; cat '$tmp/post.json'"
 check "hook adds context"    "HOOK-CTX-42"                env SHAMAN_CONFIG_CONTENT='{"hooks":{"UserPromptSubmit":[{"command":"echo HOOK-CTX-42"}]}}' "$shaman" run hello
 check "hook rejects prompt"  "prompt blocked by hook: nope" env SHAMAN_CONFIG_CONTENT='{"hooks":{"UserPromptSubmit":[{"command":"echo nope >&2; exit 2"}]}}' "$shaman" run hello
+check "session end hook"    "ended"                      bash -c "env SHAMAN_CONFIG_CONTENT='{\"hooks\":{\"SessionEnd\":[{\"command\":\"echo ended > $tmp/session-end\"}]}}' '$shaman' run hello >/dev/null 2>&1; cat '$tmp/session-end'"
 check "stop hook continues"  "stop hook: run the tests (continuing)" env SHAMAN_CONFIG_CONTENT='{"hooks":{"Stop":[{"command":"test -f '"$tmp"'/stopped || { touch '"$tmp"'/stopped; echo run the tests >&2; exit 2; }"}]}}' "$shaman" run hello
 check "formatter after write" "formatted with upper"      env SHAMAN_CONFIG_CONTENT='{"formatter":{"upper":{"command":["sed","-i","s/hello/HELLO/","$FILE"],"extensions":[".txt"]}}}' \
                                                           "$shaman" run --yolo 'call write {"filePath":"fmt.txt","content":"hello\n"}'
@@ -223,6 +242,7 @@ check "export json"          "wrote"                      "$shaman" export --for
 check "import"               "imported as"                "$shaman" import "$tmp/s.json"
 check "share page"           "page:"                      "$shaman" share
 check "stats"                "tool calls"                 "$shaman" stats
+check "usage counters"       "rpm"                        "$shaman" usage opencode/chat-test
 
 # --- server, attach, SDK, ACP, MCP serve ---------------------------------------
 "$shaman" serve --port 0 >"$tmp/serve.out" 2>&1 &
@@ -306,8 +326,9 @@ check "update notice in /info" '"update":"v9.9.9"'         bash -c "env -u SHAMA
 check "upgrade check"        "v9.9.9 is available"        env SHAMAN_UPDATE_API="$url" "$shaman" upgrade --check
 check "tui smoke"            "tui ok"                     python3 "$repo/tests/e2e/tui_smoke.py" "$shaman"
 
-start_mock limited --rate-limit big-pickle
+start_mock limited --rate-limit chat-test
 export SHAMAN_ZEN_URL="$url"
+export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
 check "free fallback"        "switching to" "$shaman" run hi
 
 echo "$pass passed, $fail failed"

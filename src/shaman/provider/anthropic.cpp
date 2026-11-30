@@ -62,6 +62,12 @@ Json anthropic_body(const ChatRequest& req, int64_t default_max_tokens) {
     tools.back()["cache_control"] = {{"type", "ephemeral"}};
     body["tools"] = tools;
   }
+  if (!req.tool_choice.empty()) {
+    if (req.tool_choice == "none") body["tool_choice"] = {{"type", "none"}};
+    else if (req.tool_choice == "any") body["tool_choice"] = {{"type", "any"}};
+    else if (req.tool_choice.starts_with("tool:"))
+      body["tool_choice"] = {{"type", "tool"}, {"name", req.tool_choice.substr(5)}};
+  }
   if (budget > 0) {
     body["thinking"] = {{"type", "enabled"}, {"budget_tokens", budget}};
     body["max_tokens"] = std::max<int64_t>(body["max_tokens"].get<int64_t>(), budget + 8'192);

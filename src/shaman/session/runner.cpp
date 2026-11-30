@@ -41,6 +41,12 @@ bool model_allows_tool(const Json& tools, const std::string& name) {
   return true;
 }
 
+// Read-only tools have no shared side effects, so consecutive ones can run at once.
+bool parallel_safe(const std::string& name) {
+  static const std::set<std::string> safe{"read", "glob", "grep", "list", "symbols", "bash_output", "mcp_resources"};
+  return safe.contains(name);
+}
+
 std::string make_title(std::string_view text, size_t max) {
   // first non-empty line, whitespace collapsed, cut at a word boundary without splitting UTF-8
   std::string line;
@@ -134,6 +140,10 @@ Runner::Runner(Services services) : s_(std::move(services)) {
 Runner::~Runner() {
   for (auto& [_, t] : tasks_)
     if (t->thread.joinable()) t->thread.join();
+  if (last_session_ && s_.hooks && s_.hooks->has(hooks::Event::session_end))
+    s_.hooks->run(hooks::Event::session_end, last_session_->id, last_session_->agent,
+                  {{"title", last_session_->title}, {"input_tokens", last_session_->usage.input},
+                   {"output_tokens", last_session_->usage.output}, {"cost", last_session_->cost}});
 }
 
 permission::Gate& Runner::gate_for(const agent::Agent& agent) {
@@ -232,6 +242,8 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       req.model = model.model.id;
       // Per-model tweaks: temperature and effort unless the agent (or /effort) set them, extra body fields.
       req.timeout_s = model.model.timeout_s;
+      if (req.response_format.is_null()) req.response_format = model.model.response_format;
+      if (req.tool_choice.empty()) req.tool_choice = model.model.tool_choice;
       if (!req.temperature) req.temperature = model.model.temperature;
       if (auto e = effort(); !e.empty()) req.reasoning_effort = e == "off" ? "" : e;
       else if (req.reasoning_effort.empty()) req.reasoning_effort = model.model.reasoning_effort;
@@ -291,19 +303,35 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
   return std::unexpected(last);
 }
 
-tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agent, const Info& session, Events& events) {
+tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agent, const Info& session, Events& events,
+                              std::set<std::filesystem::path>* read_files, bool track_loop) {
+  if (call.name == "tool_search") {
+    Json out = Json::object();
+    Json names = call.input.value("names", Json::array());
+    if (names.is_array() && !names.empty()) {
+      for (auto& n : names)
+        if (auto it = full_specs_.find(n.get<std::string>()); it != full_specs_.end())
+          out[it->first] = {{"description", it->second.description}, {"parameters", it->second.parameters}};
+    } else {
+      for (auto& [name, spec] : full_specs_) out[name] = {{"description", spec.description}, {"parameters", spec.parameters}};
+    }
+    return {out.dump(2), false, "Tool schemas"};
+  }
   auto* t = s_.tools->find(call.name);
   if (!t || !agent.tool_enabled(call.name)) return tool::error("unknown or disabled tool: " + call.name);
   if (call.input.contains("__invalid_json"))
     return tool::error("tool arguments were not valid JSON: " + call.input["__invalid_json"].get<std::string>());
 
   auto& gate = gate_for(agent);
-  auto sig = call.name + call.input.dump();
-  recent_calls_.push_back(sig);
-  if (recent_calls_.size() > 3) recent_calls_.erase(recent_calls_.begin());
-  if (recent_calls_.size() == 3 && recent_calls_[0] == sig && recent_calls_[1] == sig &&
-      !gate.check({"doom_loop", call.name, "Same " + call.name + " call three times in a row. Continue?"}))
-    return tool::error("stopped: identical tool call repeated three times; try a different approach");
+  if (track_loop) {
+    auto sig = call.name + call.input.dump();
+    std::lock_guard lock(loop_mu_);
+    recent_calls_.push_back(sig);
+    if (recent_calls_.size() > 3) recent_calls_.erase(recent_calls_.begin());
+    if (recent_calls_.size() == 3 && recent_calls_[0] == sig && recent_calls_[1] == sig &&
+        !gate.check({"doom_loop", call.name, "Same " + call.name + " call three times in a row. Continue?"}))
+      return tool::error("stopped: identical tool call repeated three times; try a different approach");
+  }
 
   // Plugins may rewrite or refuse the call first.
   Json input = call.input;
@@ -324,7 +352,7 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
   ctx.session_id = session.id;
   ctx.gate = &gate;
   ctx.cancel = s_.cancel;
-  ctx.read_files = &read_files_;
+  ctx.read_files = read_files ? read_files : &read_files_;
   ctx.todos = &todos_;
   ctx.jobs = &jobs_;
   ctx.tools = s_.tools;
@@ -368,6 +396,11 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
       runner.set_mode(mode);
       Events quiet;
       auto r = runner.prompt(info, prompt, quiet);
+      if (services.hooks && services.hooks->has(hooks::Event::subagent_stop)) {
+        auto o = services.hooks->run(hooks::Event::subagent_stop, info.id, info.agent,
+                                     {{"agent", info.agent}, {"result", r ? *r : r.error().message}});
+        for (auto& e : o.errors) quiet.notice("hook: " + e);
+      }
       std::lock_guard lock(task->mu);
       task->result = r ? *r : "subagent failed: " + r.error().message;
       task->done = true;
@@ -448,6 +481,7 @@ Result<Runner::ContextReport> Runner::context_report(const Info& session, const 
 Result<std::string> Runner::prompt(Info& session, const std::string& input_text, Events& events, const PromptOptions& opts) {
   auto* agent = s_.agents->find(session.agent);
   if (!agent) return fail("unknown agent: " + session.agent);
+  last_session_ = session;
   auto model = pick_model(session, *agent, opts.model);
   if (!model) return std::unexpected(model.error());
 
@@ -502,6 +536,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
 
   ChatRequest req;
   req.cancel = s_.cancel;
+  req.cache_key = session.id;
   // System prompt and tools come from the agent; plan_exit can hand the turn over to another agent.
   auto configure = [&] {
     req.system = system_prompt(*agent, *s_.config, s_.root, model->ref());
@@ -514,10 +549,24 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     req.reasoning_effort = !agent->reasoning_effort.empty() ? agent->reasoning_effort
                                                               : s_.config->raw.value("reasoning_effort", std::string());
     req.tools.clear();
+    full_specs_.clear();
     for (auto* t : s_.tools->all())
       if (agent->tool_enabled(t->name()) && model_allows_tool(model->model.tools, t->name()) &&
-          (t->name() != "plan_exit" || agent->name == "plan"))
-        req.tools.push_back(t->spec());
+          (t->name() != "plan_exit" || agent->name == "plan")) {
+        auto spec = t->spec();
+        if (!s_.config->defer_tools) {
+          req.tools.push_back(spec);
+          continue;
+        }
+        full_specs_[spec.name] = spec;
+        req.tools.push_back({spec.name, "Call tool_search with this name to load its full schema before using it.",
+                             Json{{"type", "object"}}});
+      }
+    if (s_.config->defer_tools && !full_specs_.empty())
+      req.tools.push_back({"tool_search", "Load the full JSON schemas of tools by name. Call this before calling a tool whose arguments you do not know.",
+                           Json{{"type", "object"},
+                                {"properties", {{"names", {{"type", "array"}, {"items", {{"type", "string"}}}}}}},
+                                {"required", Json::array({"names"})}}});
   };
   configure();
   if (s_.plugins && !s_.plugins->empty())
@@ -591,20 +640,44 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     }
 
     Message results{Role::user, {}};
-    for (auto& call : calls) {
-      if (s_.cancel && s_.cancel->load()) {
-        results.parts.push_back(ToolResultPart{call.id, call.name, "cancelled by user", true});
-        continue;
-      }
-      events.tool_start(call);
-      auto out = run_tool(call, *agent, session, events);
+    auto finish_tool = [&](const ToolCallPart& call, tool::Output out) {
       if (ctx_cfg.max_tool_output > 0 && out.text.size() > ctx_cfg.max_tool_output) {  // keep the start and the end
         size_t half = ctx_cfg.max_tool_output / 2;
         out.text = out.text.substr(0, half) + std::format("\n\n[... {} characters cut (context.maxToolOutput) ...]\n\n",
-                                                          out.text.size() - 2 * half) + out.text.substr(out.text.size() - half);
+                                                           out.text.size() - 2 * half) + out.text.substr(out.text.size() - half);
       }
       events.tool_end(call, out);
       results.parts.push_back(ToolResultPart{call.id, call.name, out.text, out.is_error, out.title, out.images, out.diff});
+    };
+    bool can_parallel = s_.config->raw.value("parallelTools", true) && !s_.hooks && (!s_.plugins || s_.plugins->empty());
+    for (size_t i = 0; i < calls.size();) {
+      size_t n = 1;
+      if (can_parallel && parallel_safe(calls[i].name))
+        while (i + n < calls.size() && n < 8 && parallel_safe(calls[i + n].name)) ++n;
+      if (n > 1) {
+        gate_for(*agent);  // prewarm: permission gates must not be created from several threads
+        std::vector<tool::Output> outs(n);
+        std::vector<std::set<std::filesystem::path>> files(n);
+        std::vector<std::thread> threads;
+        for (size_t j = 0; j < n; ++j) {
+          events.tool_start(calls[i + j]);
+          threads.emplace_back([&, j] { outs[j] = run_tool(calls[i + j], *agent, session, events, &files[j], false); });
+        }
+        for (auto& t : threads) t.join();
+        for (size_t j = 0; j < n; ++j) {
+          read_files_.insert(files[j].begin(), files[j].end());
+          finish_tool(calls[i + j], std::move(outs[j]));
+        }
+      } else {
+        auto& call = calls[i];
+        if (s_.cancel && s_.cancel->load())
+          results.parts.push_back(ToolResultPart{call.id, call.name, "cancelled by user", true});
+        else {
+          events.tool_start(call);
+          finish_tool(call, run_tool(call, *agent, session, events));
+        }
+      }
+      i += n;
     }
     messages.push_back(results);
     s_.store->append(session.id, results);
@@ -632,6 +705,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     if (step == agent->max_steps) events.notice(std::format("stopped after {} steps (agent max_steps)", step));
   }
   s_.store->save(session);
+  last_session_ = session;
   if (s_.plugins)
     s_.plugins->event("idle", {{"session", session.id}, {"text", final_text}, {"cost", session.cost},
                                {"input_tokens", session.usage.input}, {"output_tokens", session.usage.output}});
@@ -639,7 +713,13 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
 }
 
 Result<std::string> Runner::prompt_as_subagent(Info& child, const std::string& text, Events& events) {
-  return prompt(child, text, events);
+  auto r = prompt(child, text, events);
+  if (s_.hooks && s_.hooks->has(hooks::Event::subagent_stop)) {
+    auto o = s_.hooks->run(hooks::Event::subagent_stop, child.id, child.agent,
+                           {{"agent", child.agent}, {"result", r ? *r : r.error().message}});
+    for (auto& e : o.errors) events.notice("hook: " + e);
+  }
+  return r;
 }
 
 Result<void> Runner::compact(Info& session, Events& events) {
@@ -651,10 +731,19 @@ Result<void> Runner::compact(Info& session, Events& events) {
   if (!model) return std::unexpected(model.error());
 
   events.notice("compacting conversation...");
+  std::string hook_context;
+  if (s_.hooks && s_.hooks->has(hooks::Event::pre_compact)) {
+    auto o = s_.hooks->run(hooks::Event::pre_compact, session.id, "compact", {{"messages", messages->size()}});
+    for (auto& e : o.errors) events.notice("hook: " + e);
+    if (o.block) return fail("compaction blocked by hook: " + o.reason);
+    hook_context = o.context;
+  }
   ChatRequest req;
   req.system = std::string(agent::prompts::compaction);
   req.messages = *messages;
-  req.messages.push_back(Message::user("Summarise the conversation above as instructed."));
+  req.messages.push_back(Message::user(hook_context.empty()
+                                          ? "Summarise the conversation above as instructed."
+                                          : "Summarise the conversation above as instructed.\n<hook-context>\n" + str::trim(hook_context) + "\n</hook-context>"));
   req.cancel = s_.cancel;
   class Sink final : public Events {} sink;
   auto turn = complete(*model, req, sink);

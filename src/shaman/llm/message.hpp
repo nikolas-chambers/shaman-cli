@@ -74,6 +74,9 @@ struct ChatRequest {
   int max_tokens = 0;  // 0 = provider default
   std::string reasoning_effort;  // "", "low", "medium", "high": how hard reasoning models think
   int timeout_s = 0;  // 0 = provider default
+  std::string cache_key;  // stable session id for providers with explicit prompt caching
+  Json response_format;   // structured output request (OpenAI-compatible endpoints)
+  std::string tool_choice;  // auto | none | required | tool:<name>
   Json extra_body = Json::object();  // provider/model "body" options, merged into the request last
   std::function<void(const shaman::http::Response&)> on_response;  // lets callers read rate-limit headers
   std::atomic<bool>* cancel = nullptr;

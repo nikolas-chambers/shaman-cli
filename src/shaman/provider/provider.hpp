@@ -38,6 +38,8 @@ struct ModelInfo {
   Json context_options = Json::object();  // "context": {...} tweaks for this model (see session::ContextSettings)
   Json tools = Json::object();        // tool toggles for this model, like an agent's {"websearch": false}
   usage::Limits limits;               // optional rpm/rpd/tpm/tpd budget (0 = unlimited)
+  Json response_format;               // structured output schema, e.g. {"type":"json_object"}
+  std::string tool_choice;            // auto | none | required | tool:<name>
   bool free() const { return is_free; }
 };
 
@@ -56,6 +58,8 @@ struct ProviderInfo {
   std::string auth_header;     // send the key in this header instead of "Authorization: Bearer" (Azure: api-key)
   std::string key_command;     // shell command printing a key or token (gcloud, vault, 1password, ...)
   usage::Limits limits;        // defaults inherited by this provider's models
+  Json response_format;
+  std::string tool_choice;
 };
 
 struct Endpoint {

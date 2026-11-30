@@ -17,6 +17,7 @@
 #include "shaman/provider/registry.hpp"
 #include "shaman/session/store.hpp"
 #include "shaman/tool/tool.hpp"
+#include "shaman/usage/usage.hpp"
 
 namespace shaman::hooks { class Hooks; }
 
@@ -53,6 +54,7 @@ struct Services {
   plugin::Host* plugins = nullptr; // optional: plugin hooks
   std::function<Result<std::string>(const tool::Question&)> question;  // optional: the question tool
   const hooks::Hooks* hooks = nullptr;  // optional: user shell hooks (config "hooks")
+  usage::Tracker* usage = nullptr;      // optional: per-model rate/token budgets
 };
 
 // How much of the context window to use, from config "context" and the model's own "context" options:

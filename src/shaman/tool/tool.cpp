@@ -13,6 +13,9 @@ bool Context::permit(std::string permission, std::string subject, std::string ti
 Result<fs::path> Context::path(const std::string& p) const {
   if (p.empty()) return fail("path is required");
   auto resolved = paths::resolve(root, p);
+  std::error_code ec;
+  auto canonical = fs::weakly_canonical(resolved, ec);
+  if (!ec) resolved = canonical;  // a symlink inside the project must not escape the root
   if (!paths::within(root, resolved) && resolved != root &&
       !permit("external_directory", resolved.string(), "Access outside project: " + resolved.string()))
     return fail("access outside the project was denied: " + resolved.string());

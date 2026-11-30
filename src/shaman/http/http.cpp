@@ -2,6 +2,7 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <mutex>
@@ -120,6 +121,26 @@ std::string Response::header(const std::string& name) const {
   for (auto it = headers.rbegin(); it != headers.rend(); ++it)  // last wins (after redirects)
     if (it->first == name) return it->second;
   return "";
+}
+
+int Response::retry_after_s() const {
+  auto number = [](const std::string& value) -> int {
+    try {
+      return std::max(0, int(std::stoll(str::trim(value))));
+    } catch (...) {
+      return 0;
+    }
+  };
+  if (auto v = header("retry-after"); !v.empty())
+    if (int n = number(v); n > 0) return n;
+  if (auto v = header("x-ratelimit-reset-after"); !v.empty())
+    if (int n = number(v); n > 0) return n;
+  if (auto v = header("x-ratelimit-reset"); !v.empty())  // epoch seconds
+    if (long long at = std::stoll(str::trim(v)); at > 0) {
+      auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      return int(std::max<long long>(0, at - now));
+    }
+  return 0;
 }
 
 std::string form(const std::vector<std::pair<std::string, std::string>>& fields) {

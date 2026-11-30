@@ -144,10 +144,12 @@ you give:
     "authHeader": "api-key",         // send the key in this header instead of Authorization: Bearer
     "headers": { "X-Team": "core" },
     "body": { "top_p": 0.9 },        // extra request fields for every model here
+    "limits": { "rpm": 30, "tpm": 8000 },  // optional default budget for every model here
     "models": {
       "qwen-coder": { "name": "Qwen Coder", "output": 8192, "vision": false,
                       "cost": { "input": 0, "output": 0 }, "body": { "repetition_penalty": 1.05 },
-                      "context": { "window": 32768, "maxToolOutput": 12000, "keepToolOutputs": 3 } }
+                      "context": { "window": 32768, "maxToolOutput": 12000, "keepToolOutputs": 3 },
+                      "limits": { "rpm": 30, "rpd": 1000, "tpm": 8000, "tpd": 200000 } }
     }
   }
 }
@@ -160,6 +162,7 @@ you give:
 | `body` | extra JSON merged into each request, for provider-specific knobs |
 | `tools` | turn tools off for this model, e.g. `{"*": false, "read": true, "edit": true, "bash": true}` for a small model |
 | `context` | a number (window size) or an object: `window`, `limit` (use at most this many tokens), `pruneAt` (default 0.6: stub out old tool outputs above this share), `compactAt` (0.85: summarise), `keepToolOutputs` (6), `maxToolOutput` (characters per tool result) |
+| `limits` | `rpm`, `rpd`, `tpm`, `tpd` rate/token budgets (0 disables a check). Also accepted on the provider as a default. Counters are kept in `data/usage.json` and shared by all shaman processes; when a budget is full, shaman reports how long to wait and switches to a fallback model instead of sending a call that will fail. `retry-after` / `x-ratelimit-reset-after` from a 429 is honoured, up to 30s |
 
 A top-level `"context": {...}` sets the same knobs for every model, and `"reasoning_effort"` a default effort.
 Thinking is kept across tool calls where the API needs it: signed Anthropic thinking blocks and encrypted

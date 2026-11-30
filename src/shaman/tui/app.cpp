@@ -48,6 +48,18 @@ struct PickItem {
   std::function<void()> action;
 };
 
+struct MenuEntry {
+  std::string label, hint;
+  std::function<void()> action;
+  bool submenu = false;
+};
+
+struct MenuLevel {
+  std::string title;
+  std::vector<MenuEntry> items;
+  size_t sel = 0;
+};
+
 class Ui;
 
 // Bridges runner callbacks (worker thread) to the UI thread.
@@ -335,6 +347,7 @@ class Ui {
     if (worker_.joinable()) worker_.join();
     busy_ = true;
     cancel_ = false;
+    turn_start_ = std::chrono::steady_clock::now();
     worker_ = std::thread([this, text, po] {
       auto info = session_;
       auto t0 = std::chrono::steady_clock::now();
@@ -544,7 +557,7 @@ class Ui {
   void help() {
     add_block({Block::notice,
                "Enter send · Alt/Ctrl-J newline · Tab complete or switch agent · Shift-Tab mode (accept edits, plan)\n"
-               "Up/Down history · PgUp/PgDn scroll · "
+               "Up/Down history or command menu · Tab accept menu · PgUp/PgDn scroll · "
                "Esc stop turn · Ctrl-P palette · Ctrl-E external editor · Ctrl-O tool details · Ctrl-V paste image · Ctrl-C/D quit\n"
                "!cmd runs a shell command (its output goes with your next message) · # note saves to project memory\n"
                "/new /sessions /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /revert /fork /compact\n"
@@ -642,17 +655,140 @@ class Ui {
     while (cursor_ < input_.size() && (static_cast<unsigned char>(input_[cursor_]) & 0xC0) == 0x80) ++cursor_;
   }
 
+  std::vector<std::string> command_names() const {
+    std::vector<std::string> out = {"new", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
+                                    "cost", "todos", "details", "editor", "help", "exit"};
+    for (auto& c : commands_) out.push_back(c.name);
+    std::ranges::sort(out);
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+  }
+
+  std::vector<MenuEntry> submenu_entries(const std::string& cmd) {
+    std::vector<MenuEntry> out;
+    if (cmd == "models") {
+      for (auto& p : app_.providers->providers()) {
+        if (!app_.providers->usable(p)) continue;
+        for (auto& m : app_.providers->visible_models(p)) {
+          auto ref = p.id + "/" + m.id;
+          out.push_back({ref, m.name + (m.free() ? " · free" : ""), [this, ref] { model_ = shown_model_ = ref; }, false});
+        }
+      }
+    } else if (cmd == "agents") {
+      for (auto* a : app_.agents->list())
+        if (a->mode != agent::Mode::subagent) {
+          auto name = a->name;
+          out.push_back({name, a->description, [this, name] { set_agent(name); }, false});
+        }
+    } else if (cmd == "sessions") {
+      for (auto& s : app_.store->list()) {
+        auto id = s.id;
+        auto title = s.title.empty() ? "(untitled) " + s.id : s.title;
+        out.push_back({title, id, [this, s] {
+                         if (busy_) return add_block({Block::notice, "a turn is running: press Esc to stop it first"});
+                         session_ = s;
+                         load_transcript();
+                       }, false});
+      }
+    } else if (cmd == "effort") {
+      for (auto v : {"default", "off", "low", "medium", "high"})
+        out.push_back({v, "", [this, v] {
+                         runner_->set_effort(std::string(v) == "default" ? "" : v);
+                         add_block({Block::notice, std::string("reasoning effort: ") + v});
+                       }, false});
+    } else if (cmd == "mode") {
+      for (auto v : {"default", "acceptEdits", "plan", "yolo"}) out.push_back({v, "", [this, v] { set_mode(v); }, false});
+    } else if (cmd == "theme") {
+      for (auto& n : theme_names())
+        out.push_back({n, n == theme().name ? "current" : "", [this, n] { set_theme(n); dirty_ = true; }, false});
+    } else if (cmd == "export") {
+      for (auto v : {"md", "json", "html"})
+        out.push_back({v, std::string(v) + " format", [this, v] { session_action("export", v); }, false});
+    } else if (cmd == "revert" || cmd == "fork") {
+      bool fork = cmd == "fork";
+      auto ts = runner_->turns(session_);
+      if (fork) out.push_back({"(whole conversation)", "", [this] { do_fork(SIZE_MAX); }, false});
+      for (auto it = ts.rbegin(); it != ts.rend(); ++it) {
+        auto label = str::replace_all(it->text.substr(0, 70), "\n", " ");
+        out.push_back({std::format("#{} {}", it->index + 1, label), fork ? "fork before this" : "revert to before this",
+                       [this, n = it->index, fork] { fork ? do_fork(n) : do_revert(n); }, false});
+      }
+    }
+    return out;
+  }
+
+  void push_menu(std::string title, std::vector<MenuEntry> items) {
+    menu_stack_.push_back({menu_title_, menu_items_, menu_sel_});
+    menu_title_ = std::move(title);
+    menu_items_ = std::move(items);
+    menu_sel_ = 0;
+  }
+
+  bool pop_menu() {
+    if (menu_stack_.empty()) return false;
+    auto prev = std::move(menu_stack_.back());
+    menu_stack_.pop_back();
+    menu_title_ = std::move(prev.title);
+    menu_items_ = std::move(prev.items);
+    menu_sel_ = prev.sel;
+    return true;
+  }
+
+  void close_menus() {
+    menu_items_.clear();
+    menu_stack_.clear();
+    menu_title_.clear();
+    menu_sel_ = 0;
+  }
+
+  bool menu_exact() const {
+    if (input_.size() < 2 || input_[0] != '/' || input_.find(' ') != std::string::npos) return false;
+    auto typed = input_.substr(1);
+    return std::ranges::any_of(command_names(), [&](const std::string& n) { return n == typed; });
+  }
+
+  void refresh_menu() {
+    menu_items_.clear();
+    menu_sel_ = 0;
+    if (input_.empty() || input_[0] != '/' || input_.find(' ') != std::string::npos || input_.find('\n') != std::string::npos) return;
+    auto prefix = str::lower(input_.substr(1));
+    static const std::vector<std::string> with_submenu = {"models", "sessions", "agents", "effort", "mode", "theme", "export", "revert", "fork"};
+    std::map<std::string, std::string> hints;
+    for (auto& c : commands_) hints[c.name] = c.description;
+    for (auto& name : command_names()) {
+      if (!str::lower(name).starts_with(prefix)) continue;
+      bool sub = std::ranges::find(with_submenu, name) != with_submenu.end();
+      auto repl = "/" + name + " ";
+      auto hint = hints.count(name) ? hints[name] : (sub ? "list" : "command");
+      menu_items_.push_back({"/" + name, sub ? "▸ " + hint : hint, [this, repl] {
+                               input_ = repl;
+                               cursor_ = input_.size();
+                             }, sub});
+    }
+  }
+
+  void accept_menu(bool text_only = false) {
+    if (menu_items_.empty()) return;
+    auto it = menu_items_[std::min(menu_sel_, menu_items_.size() - 1)];
+    bool from_sub = !menu_stack_.empty();
+    if (it.submenu && !text_only && !from_sub) {
+      auto name = it.label.substr(1);
+      push_menu(it.label, submenu_entries(name));
+    } else {
+      it.action();
+      if (from_sub) input_.clear(), cursor_ = 0;
+      close_menus();
+    }
+  }
+
   void complete() {
     auto word_start = input_.rfind(' ', cursor_ == 0 ? 0 : cursor_ - 1);
     word_start = word_start == std::string::npos ? 0 : word_start + 1;
     auto word = input_.substr(word_start, cursor_ - word_start);
     std::vector<std::string> options;
     if (word_start == 0 && word.starts_with("/")) {
-      for (auto name : {"new", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
-                        "cost", "todos", "details", "editor", "help", "exit"})
-        if (std::string(name).starts_with(word.substr(1))) options.push_back("/" + std::string(name));
-      for (auto& c : commands_)
-        if (c.name.starts_with(word.substr(1))) options.push_back("/" + c.name);
+      for (auto& name : command_names())
+        if (name.starts_with(word.substr(1))) options.push_back("/" + name);
     } else if (word.starts_with("@")) {
       auto partial = word.substr(1);
       auto dir = paths::resolve(app_.root, fs::path(partial).parent_path());
@@ -732,6 +868,19 @@ class Ui {
         close_question();
       }
       return;
+    }
+    if (!menu_items_.empty()) {
+      if (k.type == KeyType::up) menu_sel_ = menu_sel_ == 0 ? 0 : menu_sel_ - 1;
+      else if (k.type == KeyType::down) menu_sel_ = std::min(menu_sel_ + 1, menu_items_.size() - 1);
+      else if (k.type == KeyType::tab) accept_menu(true);
+      else if (k.type == KeyType::enter && input_.find(' ') == std::string::npos) {
+        if (menu_stack_.empty() && menu_exact()) menu_items_.clear();
+        else accept_menu();
+      } else if (k.type == KeyType::esc) {
+        if (!pop_menu()) menu_items_.clear();
+      } else if (!menu_stack_.empty()) return;
+      bool exact_enter = k.type == KeyType::enter && menu_stack_.empty() && menu_exact();
+      if (!exact_enter && (k.type == KeyType::up || k.type == KeyType::down || k.type == KeyType::tab || k.type == KeyType::enter || k.type == KeyType::esc)) return;
     }
     switch (k.type) {
       case KeyType::ch:
@@ -816,6 +965,7 @@ class Ui {
         break;
       default: break;
     }
+    if (menu_stack_.empty()) refresh_menu();
   }
 
   // ---- drawing ----
@@ -914,7 +1064,8 @@ class Ui {
     static const char* spinner[] = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
     static const char* ascii_spinner[] = {"|", "/", "-", "\\"};
     std::string spin = unicode() ? spinner[spin_ % 10] : ascii_spinner[spin_ % 4];
-    std::string status = busy_ ? std::format(" {}{} working{} {}esc to stop{}", theme().accent, spin, R, DIM, R)
+    auto secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - turn_start_).count();
+    std::string status = busy_ ? std::format(" {}{} working {}s{}esc to stop{}", theme().accent, spin, secs, DIM, R)
                                : std::format(" {}enter send{}shift-tab mode{}ctrl-p commands{}", DIM, dot, dot, R);
     if (auto m = mode_label(); !m.empty()) status = std::format(" {}{}{}{}", theme().accent, m, R, status);
     if (auto e = runner_->effort(); !e.empty()) status += std::format("{}{}effort {}{}", DIM, dot, e, R);
@@ -944,7 +1095,10 @@ class Ui {
 
     if (perm_) out += overlay_permission(sz);
     else if (!picker_title_.empty() || question_open_) out += overlay_picker(sz);
-    else out += std::format("\x1b[{};{}H\x1b[?25h", cur_row, ccol + 3);
+    else {
+      out += inline_menu(sz, input_top);
+      out += std::format("\x1b[{};{}H\x1b[?25h", cur_row, ccol + 3);
+    }
     term_.write(out);
     term_.flush();
   }
@@ -975,18 +1129,73 @@ class Ui {
   std::string overlay_picker(Size sz) {
     int w = std::min(sz.cols - 4, 80), h = std::min(sz.rows - 4, 18);
     auto f = filtered();
-    std::vector<std::string> rows{std::format("{}filter:{} {}", DIM, R, picker_filter_), ""};
-    size_t visible = size_t(h - 4);
-    size_t top = picker_sel_ >= visible ? picker_sel_ - visible + 1 : 0;
-    for (size_t i = top; i < f.size() && rows.size() < size_t(h - 2); ++i) {
-      auto& it = picker_items_[f[i]];
-      auto label = it.label.substr(0, size_t(w / 2));
-      auto hint = it.hint.substr(0, size_t(std::max(0, w - 8 - int(display_width(label)))));
-      rows.push_back(i == picker_sel_ ? std::string(INVERT) + " " + label + " " + R + " " + DIM + hint + R
-                                      : " " + label + "  " + DIM + hint + R);
+    size_t width = size_t(std::max(16, w - 4));
+    struct Block { size_t index; std::vector<std::string> lines; };
+    std::vector<Block> blocks;
+    for (size_t i : f) blocks.push_back({i, wrap_item(picker_items_[i].label, picker_items_[i].hint, width)});
+    size_t sel_pos = 0;
+    for (size_t j = 0; j < blocks.size(); ++j)
+      if (blocks[j].index == picker_sel_) { sel_pos = j; break; }
+    size_t avail = size_t(std::max(1, h - 4));
+    size_t first = sel_pos, used = 0;
+    while (first > 0) {
+      size_t sh = blocks[first - 1].lines.size();
+      if (used + sh > avail) break;
+      used += sh;
+      --first;
     }
+    std::vector<std::string> rows{std::format("{}filter:{} {}", DIM, R, picker_filter_), ""};
+    for (size_t b = first; b < blocks.size() && rows.size() < size_t(h - 2); ++b)
+      for (auto& line : blocks[b].lines) {
+        if (rows.size() >= size_t(h - 2)) break;
+        rows.push_back(blocks[b].index == picker_sel_ ? std::string(INVERT) + " " + line + " " + R : " " + line);
+      }
     if (f.empty()) rows.push_back(std::string(DIM) + (question_open_ ? " type an answer, then Enter" : " no matches") + R);
     return box(sz, w, h, picker_title_, rows) + "\x1b[?25l";
+  }
+
+  std::vector<std::string> wrap_item(const std::string& label, const std::string& hint, size_t width) const {
+    auto lines = wrap(" " + label + "  " + DIM + hint + R, width, "  ");
+    if (lines.empty()) lines.push_back(" ");
+    return lines;
+  }
+
+  std::string inline_menu(Size sz, int input_top) const {
+    if (menu_items_.empty() || input_top < 3) return "";
+    int max = std::min<int>(10, input_top - 1);
+    if (max <= 1) return "";
+    bool titled = !menu_title_.empty();
+    int avail = titled ? max - 1 : max;
+    size_t width = size_t(std::max(16, std::min(sz.cols - 4, 72) - 2));
+
+    struct Block { size_t index; std::vector<std::string> lines; };
+    std::vector<Block> blocks;
+    for (size_t i = 0; i < menu_items_.size(); ++i)
+      blocks.push_back({i, wrap_item(menu_items_[i].label, menu_items_[i].hint, width)});
+
+    size_t first = menu_sel_;
+    size_t used = 0;
+    while (first > 0) {
+      size_t h = blocks[first - 1].lines.size();
+      if (used + h > size_t(avail)) break;
+      used += h;
+      --first;
+    }
+
+    std::string out;
+    if (titled) {
+      auto title = menu_title_ + (menu_stack_.empty() ? "" : " · esc back");
+      out += std::format("\x1b[{};2H\x1b[2K{}{}{}", input_top - max, DIM, title, R);
+    }
+    int row = input_top - max + (titled ? 1 : 0);
+    for (size_t b = first; b < blocks.size() && row < input_top; ++b) {
+      for (auto& line : blocks[b].lines) {
+        if (row >= input_top) break;
+        auto text = blocks[b].index == menu_sel_ ? std::string(INVERT) + " " + line + " " + R : " " + line;
+        out += std::format("\x1b[{};2H\x1b[2K{}", row++, text);
+      }
+    }
+    return out;
   }
 
   // ---- history ----
@@ -1035,10 +1244,15 @@ class Ui {
 
   std::string input_;
   size_t cursor_ = 0;
+  std::vector<MenuEntry> menu_items_;
+  std::vector<MenuLevel> menu_stack_;
+  std::string menu_title_;
+  size_t menu_sel_ = 0;
   std::vector<std::string> history_;
   size_t hist_pos_ = 0;
   int scroll_ = 0;
   bool details_ = false, dirty_ = true, quit_ = false;
+  std::chrono::steady_clock::time_point turn_start_;
   std::atomic<bool> busy_{false}, cancel_{false};
   unsigned spin_ = 0;
   std::thread worker_;

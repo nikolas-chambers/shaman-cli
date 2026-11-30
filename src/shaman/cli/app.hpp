@@ -16,6 +16,7 @@
 #include "shaman/session/runner.hpp"
 #include "shaman/session/store.hpp"
 #include "shaman/tool/tool.hpp"
+#include "shaman/usage/usage.hpp"
 
 namespace shaman::cli {
 
@@ -32,6 +33,7 @@ struct App {
   std::unique_ptr<lsp::Manager> lsp;
   plugin::Host plugins;
   hooks::Hooks hooks;
+  std::unique_ptr<usage::Tracker> usage;
 
   // `with_runtime` starts MCP servers and plugins (skip for inspection commands).
   static Result<std::unique_ptr<App>> create(const std::filesystem::path& cwd, bool with_runtime);

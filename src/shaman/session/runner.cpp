@@ -82,6 +82,13 @@ int64_t estimate_tokens(const std::vector<Message>& ms) {
   return int64_t(chars / 4);
 }
 
+// System prompt, tool schemas and conversation together: what the next request actually sends.
+int64_t request_tokens(const ChatRequest& req) {
+  int64_t chars = req.system.size();
+  for (auto& t : req.tools) chars += t.name.size() + t.description.size() + t.parameters.dump().size();
+  return estimate_tokens(req.messages) + int64_t(chars / 4) + 64;
+}
+
 // Shrink old tool outputs in the outgoing request (never in the saved session)
 // once the window is filling up, keeping the most recent `keep` tool results intact.
 int prune_old_outputs(std::vector<Message>& ms, size_t keep) {
@@ -213,13 +220,18 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
         if (attempt > 1) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
       } else if (attempt > 0 && last.message != "empty response from model") {
-        auto wait = std::chrono::seconds(1 << attempt);
-        events.notice(std::format("retrying in {}s: {}", wait.count(), last.message));
-        std::this_thread::sleep_for(wait);
+        int seconds = (last.code == 429 && last.retry_after_s > 0) ? last.retry_after_s : (1 << attempt);
+        if (seconds > 30) {  // honour long retry-after by moving on, not by blocking the user for minutes
+          events.notice(std::format("rate limited for {}s; trying another model", seconds));
+          break;
+        }
+        events.notice(std::format("retrying in {}s: {}", seconds, last.message));
+        std::this_thread::sleep_for(std::chrono::seconds(seconds));
       }
       ChatRequest req = base;
       req.model = model.model.id;
       // Per-model tweaks: temperature and effort unless the agent (or /effort) set them, extra body fields.
+      req.timeout_s = model.model.timeout_s;
       if (!req.temperature) req.temperature = model.model.temperature;
       if (auto e = effort(); !e.empty()) req.reasoning_effort = e == "off" ? "" : e;
       else if (req.reasoning_effort.empty()) req.reasoning_effort = model.model.reasoning_effort;
@@ -227,6 +239,14 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       req.extra_body.merge_patch(model.model.body);
       if (attempt > 0 && last.message == "empty response from model")  // identical retries tend to come back empty too
         req.messages.push_back(Message::user("(Your previous reply was empty. Continue with the task, using tools as needed.)"));
+      if (s_.usage) {
+        auto check = s_.usage->check(model.ref(), model.model.limits, request_tokens(req));
+        if (!check.allowed) {
+          events.notice(std::format("{}; waiting {}s", check.reason, check.wait_s));
+          last = Error{check.reason, 429, true, check.wait_s};
+          break;
+        }
+      }
       Turn turn;
       std::string text, reasoning;
       auto flush = [&] {
@@ -254,7 +274,10 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
         log::debug(log::Cat::provider, "{} returned nothing; retrying", model.ref());
         continue;
       }
-      if (r) return turn;
+      if (r) {
+        if (s_.usage) s_.usage->record(model.ref(), turn.usage);
+        return turn;
+      }
       last = r.error();
       log::debug(log::Cat::provider, "{} attempt {} failed: {}", model.ref(), attempt + 1, last.message);
       // Never retry once output reached the user; that would duplicate it.
@@ -525,7 +548,10 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     session.usage.input += turn->usage.input;
     session.usage.output += turn->usage.output;
     session.usage.cache_read += turn->usage.cache_read;
-    session.cost += (turn->usage.input * model->model.cost_input + turn->usage.output * model->model.cost_output) / 1e6;
+    int64_t cached = std::min(turn->usage.cache_read, turn->usage.input);
+    int64_t billable = turn->usage.input - cached;
+    session.cost += (billable * model->model.cost_input + cached * model->model.cost_input / 10.0 +
+                     turn->usage.output * model->model.cost_output) / 1e6;
     session.updated = now_ms();
     events.step_end(step, turn->usage, model->ref());
     final_text = turn->message.text();
@@ -593,8 +619,11 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
       pending_agent_.reset();
     }
 
-    // Compact before the next step if the window is nearly full.
-    if (turn->usage.total() > int64_t(double(window) * ctx_cfg.compact_at)) {
+    // Compact before the next step if the *whole next request* is near the window,
+    // not merely the last response (which can be tiny after a long tool loop).
+    ChatRequest next = req;
+    next.messages = messages;
+    if (request_tokens(next) > int64_t(double(window) * ctx_cfg.compact_at)) {
       s_.store->save(session);
       if (auto r = compact(session, events); !r) events.notice("compaction failed: " + r.error().message);
       auto reloaded = s_.store->messages(session.id);

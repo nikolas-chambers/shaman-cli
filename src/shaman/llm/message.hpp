@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <variant>
@@ -11,6 +12,8 @@
 
 // Provider-neutral conversation model. Providers translate to and from their
 // wire formats; everything else in shaman speaks only these types.
+namespace shaman::http { struct Response; }
+
 namespace shaman::llm {
 
 enum class Role { user, assistant };
@@ -70,7 +73,9 @@ struct ChatRequest {
   std::optional<double> temperature;
   int max_tokens = 0;  // 0 = provider default
   std::string reasoning_effort;  // "", "low", "medium", "high": how hard reasoning models think
+  int timeout_s = 0;  // 0 = provider default
   Json extra_body = Json::object();  // provider/model "body" options, merged into the request last
+  std::function<void(const shaman::http::Response&)> on_response;  // lets callers read rate-limit headers
   std::atomic<bool>* cancel = nullptr;
 };
 

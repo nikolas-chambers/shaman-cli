@@ -23,6 +23,7 @@ Result<std::unique_ptr<App>> App::create(const std::filesystem::path& cwd, bool 
     app->plugins.load(app->config, app->root, app->tools);
   }
   app->store = std::make_unique<session::Store>(paths::data_dir() / "projects" / paths::project_id(app->root) / "sessions");
+  app->usage = std::make_unique<usage::Tracker>(paths::data_dir() / "usage.json");
   log::debug(log::Cat::session, "project {} -> {}", app->root.string(), app->store->dir().string());
   return app;
 }
@@ -36,7 +37,7 @@ std::vector<command::Command> App::commands() const {
 session::Services App::services(permission::Asker asker, std::atomic<bool>* cancel, bool allow_all,
                                 std::function<Result<std::string>(const tool::Question&)> question) {
   session::Services s{root, &config, providers.get(), agents.get(), &tools, store.get(), std::move(asker), cancel, allow_all,
-                      lsp.get(), &plugins, std::move(question)};
+                      lsp.get(), &plugins, std::move(question), nullptr, usage.get()};
   if (!hooks.empty()) s.hooks = &hooks;
   return s;
 }

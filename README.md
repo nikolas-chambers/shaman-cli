@@ -79,8 +79,10 @@ Ollama or LM Studio locally with no key. Any OpenAI-compatible, OpenAI Responses
 added in config. With no model chosen, shaman picks one from the providers you set up, preferring no-cost models
 (such as [OpenCode Zen](https://opencode.ai/zen)'s Big Pickle), and moves on when one is rate limited.
 
-Per model you can set reasoning effort, temperature, extra request fields, which tools it gets and how much context
-it uses (for small or cheap models); `/effort low|medium|high|off` changes thinking live. Thinking is kept across tool
+Per model you can set reasoning effort, temperature, extra request fields, which tools it gets, how much context
+it uses (for small or cheap models) and per-model `limits` (`rpm`/`rpd`/`tpm`/`tpd`) so a free tier is not exhausted;
+`/effort low|medium|high|off` changes thinking live. Counters are shared across CLI processes and 429 `retry-after`
+is honoured. Thinking is kept across tool
 calls where the API needs it. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-models).
 
 ## Use

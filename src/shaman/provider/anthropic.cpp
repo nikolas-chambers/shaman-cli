@@ -125,6 +125,7 @@ Result<void> AnthropicProvider::stream(const ChatRequest& req, const EventSink& 
   Json body = anthropic_body(req, max_tokens_);
   log::trace("request", {{"url", endpoint_.base_url + "/messages"}, {"body", body}});
   http::Request hr;
+  if (req.timeout_s > 0) hr.timeout_s = req.timeout_s;
   hr.method = "POST";
   hr.url = endpoint_.base_url + "/messages";
   hr.body = body.dump();
@@ -151,14 +152,17 @@ Result<void> AnthropicProvider::stream(const ChatRequest& req, const EventSink& 
     return !decoder.error();
   });
   if (!res) return std::unexpected(res.error());
+  if (req.on_response) req.on_response(*res);
   if (res->status >= 300) {
     std::string msg = res->body.substr(0, 500);
     try {
       msg = Json::parse(res->body)["error"].value("message", msg);
     } catch (...) {
     }
-    bool retryable = res->status == 429 || res->status == 408 || res->status == 529 || res->status >= 500;
-    return fail(std::format("HTTP {}: {}", res->status, msg), int(res->status), retryable);
+    Error e{std::format("HTTP {}: {}", res->status, msg), int(res->status),
+            res->status == 429 || res->status == 408 || res->status == 529 || res->status >= 500};
+    if (res->status == 429) e.retry_after_s = res->retry_after_s();
+    return std::unexpected(e);
   }
   if (auto e = decoder.error()) return std::unexpected(*e);
   return {};

@@ -9,6 +9,7 @@
 
 #include "shaman/core/result.hpp"
 #include "shaman/llm/message.hpp"
+#include "shaman/usage/usage.hpp"
 
 namespace shaman::provider {
 
@@ -27,6 +28,7 @@ struct ModelInfo {
   int64_t output = 16'384;
   double cost_input = 0;   // USD per 1M tokens
   double cost_output = 0;
+  int timeout_s = 0;       // per-model request timeout; 0 = provider default
   bool vision = false;
   bool is_free = false;    // served at no cost (eligible for the free fallback chain)
   std::optional<Api> api;  // overrides the provider's protocol for this model
@@ -35,6 +37,7 @@ struct ModelInfo {
   Json body = Json::object();         // extra request fields, e.g. {"top_p": 0.9}
   Json context_options = Json::object();  // "context": {...} tweaks for this model (see session::ContextSettings)
   Json tools = Json::object();        // tool toggles for this model, like an agent's {"websearch": false}
+  usage::Limits limits;               // optional rpm/rpd/tpm/tpd budget (0 = unlimited)
   bool free() const { return is_free; }
 };
 
@@ -52,6 +55,7 @@ struct ProviderInfo {
   Json body = Json::object();  // extra request fields for every model of this provider
   std::string auth_header;     // send the key in this header instead of "Authorization: Bearer" (Azure: api-key)
   std::string key_command;     // shell command printing a key or token (gcloud, vault, 1password, ...)
+  usage::Limits limits;        // defaults inherited by this provider's models
 };
 
 struct Endpoint {

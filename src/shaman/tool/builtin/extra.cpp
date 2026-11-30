@@ -280,7 +280,8 @@ class Http final : public Tool {
     req.body = in.value("body", "");
     req.timeout_s = std::clamp<long>(in.value("timeout", 30), 1, 300);
     req.cancel = ctx.cancel;
-    for (auto& [k, v] : in.value("headers", Json::object()).items()) req.headers.emplace_back(k, v.is_string() ? v.get<std::string>() : v.dump());
+    Json headers = in.value("headers", Json::object());
+    for (auto& [k, v] : headers.items()) req.headers.emplace_back(k, v.is_string() ? v.get<std::string>() : v.dump());
     auto res = http::send(req);
     if (!res) return error(res.error().message);
     std::string out = std::format("HTTP {}\n", res->status);

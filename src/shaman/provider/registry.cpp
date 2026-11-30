@@ -9,6 +9,15 @@
 
 namespace shaman::provider {
 
+static usage::Limits limits_from(const Json& v, usage::Limits base) {
+  if (!v.is_object()) return base;
+  base.rpm = v.value("rpm", base.rpm);
+  base.rpd = v.value("rpd", base.rpd);
+  base.tpm = v.value("tpm", base.tpm);
+  base.tpd = v.value("tpd", base.tpd);
+  return base;
+}
+
 Registry::Registry(const Config& config, const auth::Store& auth) : config_(config), auth_(auth), providers_(builtin()) {
   apply_config(config.provider);
 }
@@ -40,18 +49,21 @@ void Registry::apply_config(const Json& providers) {
     if (auto v = get("body"); v.is_object()) p->body = v;
     if (auto v = get("authHeader"); v.is_string()) p->auth_header = v;
     if (auto v = get("apiKeyCommand"); v.is_string()) p->key_command = v;
+    p->limits = limits_from(get("limits"), p->limits);
     auto models = spec.value("models", Json::object());
     for (auto& [mid, m] : models.items()) {
       if (!m.is_object()) continue;
       // Tweak a known model in place (only the fields given), or add a new one.
       auto it = std::ranges::find_if(p->models, [&](const ModelInfo& x) { return x.id == mid; });
       ModelInfo info = it != p->models.end() ? *it : ModelInfo{mid, mid};
+      info.limits = p->limits;
       info.name = m.value("name", info.name);
       if (auto c = m.find("context"); c != m.end()) {  // a number is the window; an object holds tweaks
         if (c->is_number()) info.context = c->get<int64_t>();
         else if (c->is_object()) info.context_options = *c, info.context = c->value("window", info.context);
       }
       info.output = m.value("output", info.output);
+      info.timeout_s = m.value("timeout", info.timeout_s);
       info.vision = m.value("vision", info.vision);
       info.is_free = m.value("free", info.is_free);
       if (auto cost = m.find("cost"); cost != m.end() && cost->is_object()) {
@@ -64,6 +76,7 @@ void Registry::apply_config(const Json& providers) {
         if (m.contains(k) && m[k].is_string()) info.reasoning_effort = m[k];
       if (auto b = m.find("body"); b != m.end() && b->is_object()) info.body = *b;
       if (auto t = m.find("tools"); t != m.end() && t->is_object()) info.tools = *t;
+      info.limits = limits_from(m.value("limits", Json::object()), info.limits);
       if (it != p->models.end()) *it = info;
       else p->models.push_back(info);
     }

@@ -159,6 +159,7 @@ Result<void> OpenAIChatProvider::stream(const ChatRequest& req, const EventSink&
   log::trace("request", {{"url", endpoint_.base_url + "/chat/completions"}, {"body", body}});
 
   http::Request hr;
+  if (req.timeout_s > 0) hr.timeout_s = req.timeout_s;
   hr.method = "POST";
   hr.url = endpoint_.base_url + "/chat/completions";
   hr.body = body.dump();
@@ -191,9 +192,12 @@ Result<void> OpenAIChatProvider::stream(const ChatRequest& req, const EventSink&
     return !stream_error;
   });
   if (!res) return std::unexpected(res.error());
+  if (req.on_response) req.on_response(*res);
   if (res->status >= 300) {
-    bool retryable = res->status == 429 || res->status == 408 || res->status >= 500;
-    return fail(std::format("HTTP {}: {}", res->status, error_message(*res)), int(res->status), retryable);
+    Error e{std::format("HTTP {}: {}", res->status, error_message(*res)), int(res->status),
+            res->status == 429 || res->status == 408 || res->status >= 500};
+    if (res->status == 429) e.retry_after_s = res->retry_after_s();
+    return std::unexpected(e);
   }
   if (stream_error) return std::unexpected(*stream_error);
   decoder.finish(sink);

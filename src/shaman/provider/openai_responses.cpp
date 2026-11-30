@@ -126,6 +126,7 @@ Result<void> OpenAIResponsesProvider::stream(const ChatRequest& req, const Event
   Json body = openai_responses_body(req);
   log::trace("request", {{"url", endpoint_.base_url + "/responses"}, {"body", body}});
   http::Request hr;
+  if (req.timeout_s > 0) hr.timeout_s = req.timeout_s;
   hr.method = "POST";
   hr.url = endpoint_.base_url + "/responses";
   hr.body = body.dump();
@@ -152,9 +153,12 @@ Result<void> OpenAIResponsesProvider::stream(const ChatRequest& req, const Event
     return !decoder.error();
   });
   if (!res) return std::unexpected(res.error());
+  if (req.on_response) req.on_response(*res);
   if (res->status >= 300) {
-    bool retryable = res->status == 429 || res->status == 408 || res->status >= 500;
-    return fail(std::format("HTTP {}: {}", res->status, error_message(*res)), int(res->status), retryable);
+    Error e{std::format("HTTP {}: {}", res->status, error_message(*res)), int(res->status),
+            res->status == 429 || res->status == 408 || res->status >= 500};
+    if (res->status == 429) e.retry_after_s = res->retry_after_s();
+    return std::unexpected(e);
   }
   if (auto e = decoder.error()) return std::unexpected(*e);
   if (!decoder.done()) return fail("stream ended before the response completed", 0, true);

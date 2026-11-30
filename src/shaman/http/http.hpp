@@ -25,6 +25,7 @@ struct Response {
   std::string body;
   std::vector<std::pair<std::string, std::string>> headers;  // names lower-cased
   std::string header(const std::string& name) const;
+  int retry_after_s() const;  // 429 backoff from retry-after / x-ratelimit-reset headers
 };
 
 // application/x-www-form-urlencoded body from key/value pairs.

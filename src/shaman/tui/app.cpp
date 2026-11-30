@@ -1,5 +1,6 @@
 #include "shaman/tui/app.hpp"
 
+#include <algorithm>
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
@@ -91,6 +92,11 @@ class Ui {
       if (!tui_cfg.contains("theme") && app_.config.raw.contains("theme")) tui_cfg["theme"] = app_.config.raw["theme"];
       apply_theme_config(tui_cfg);
       mouse_ = tui_cfg.value("mouse", false);
+      if (auto sc = tui_cfg.find("scroll"); sc != tui_cfg.end() && sc->is_object()) {
+        scroll_speed_ = std::clamp(sc->value("speed", scroll_speed_), 1, 20);
+        scroll_accel_ = sc->value("acceleration", scroll_accel_);
+        scroll_invert_ = sc->value("invert", scroll_invert_);
+      }
       if (auto kb = tui_cfg.find("keybinds"); kb != tui_cfg.end() && kb->is_object())
         for (auto& [key, action] : kb->items())
           if (key.size() == 6 && key.starts_with("ctrl+") && action.is_string() && key[5] >= 'a' && key[5] <= 'z' && key[5] != 'c')
@@ -265,6 +271,14 @@ class Ui {
     if (a == "mode") return cycle_mode();
     if (a == "clear") return term_.write("\x1b[2J");
     if (a == "new") return new_session();
+    if (a == "scroll:bottom" || a == "scroll:top" || a == "scroll:halfup" || a == "scroll:halfdown") {
+      if (a == "scroll:bottom") scroll_ = 0;
+      else if (a == "scroll:top") scroll_ = 1'000'000;
+      else if (a == "scroll:halfup") scroll_ += std::max(1, term_.size().rows / 2);
+      else scroll_ = std::max(0, scroll_ - std::max(1, term_.size().rows / 2));
+      dirty_ = true;
+      return;
+    }
     add_block({Block::error, "unknown keybind action: " + a});
   }
 
@@ -390,7 +404,7 @@ class Ui {
     if (cmd == "mouse") {
       mouse_ = !mouse_;
       term_.enable_mouse(mouse_);
-      return add_block({Block::notice, mouse_ ? "mouse wheel scrolling on (hold Shift to select text)" : "mouse off"}), true;
+      return add_block({Block::notice, mouse_ ? "mouse/finger scrolling on (hold Shift to select text)" : "mouse off"}), true;
     }
     if (cmd == "theme") {
       if (arg.empty()) {
@@ -433,7 +447,7 @@ class Ui {
       open_picker(fork ? "Fork from..." : "Revert to before...", std::move(items));
       return true;
     }
-    if (cmd == "undo" || cmd == "compact" || cmd == "export" || cmd == "share" || cmd == "cost" || cmd == "todos")
+    if (cmd == "undo" || cmd == "redo" || cmd == "compact" || cmd == "export" || cmd == "share" || cmd == "cost" || cmd == "todos")
       return session_action(cmd, arg), true;
     if (auto* c = command::find(commands_, cmd)) {
       if (busy_) return add_block({Block::notice, "busy"}), true;
@@ -454,6 +468,10 @@ class Ui {
     if (cmd == "undo") {
       auto r = runner_->undo(session_);
       return add_block({r ? Block::notice : Block::error, r ? "undone:\n" + *r : r.error().message});
+    }
+    if (cmd == "redo") {
+      auto r = runner_->redo(session_);
+      return add_block({r ? Block::notice : Block::error, r ? "redone:\n" + *r : r.error().message});
     }
     if (cmd == "compact") {
       session::Events quiet;
@@ -566,12 +584,12 @@ class Ui {
   void help() {
     add_block({Block::notice,
                "Enter send · Alt/Ctrl-J newline · Tab complete or switch agent · Shift-Tab mode (accept edits, plan)\n"
-               "Up/Down history or command menu · Tab accept menu · PgUp/PgDn scroll · "
+               "Up/Down history or command menu · Tab accept menu · PgUp/PgDn scroll · Ctrl-Home/End top/bottom · wheel or finger drag scrolls output · "
                "Esc stop turn · Ctrl-P palette · Ctrl-E external editor · Ctrl-O tool details · Ctrl-V paste image · Ctrl-C/D quit\n"
                "!cmd runs a shell command (its output goes with your next message) · # note saves to project memory\n"
-               "/new /sessions /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /revert /fork /compact\n"
+               "/new /sessions /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /redo /revert /fork /compact\n"
                "/export [md|json|html] /share\n"
-               "/cost /todos /details /editor /help /exit, plus custom commands (Ctrl-P)"});
+               "/cost /todos /details /editor /help /exit /quit, plus custom commands (Ctrl-P)"});
   }
 
   // ---- pickers ----
@@ -619,6 +637,7 @@ class Ui {
         {"Switch model", "/models", [this] { pick_model(); }},
         {"Switch agent", "/agents", [this] { pick_agent(); }},
         {"Undo file changes", "/undo", [this] { session_action("undo", ""); }},
+        {"Redo undone turn", "/redo", [this] { session_action("redo", ""); }},
         {"Revert to an earlier message", "/revert", [this] { slash("/revert"); }},
         {"Fork this session", "/fork", [this] { slash("/fork"); }},
         {"Compact conversation", "/compact", [this] { session_action("compact", ""); }},
@@ -666,7 +685,7 @@ class Ui {
 
   std::vector<std::string> command_names() const {
     std::vector<std::string> out = {"new", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
-                                    "cost", "usage", "todos", "details", "editor", "help", "exit"};
+                                    "cost", "usage", "todos", "details", "editor", "help", "exit", "quit"};
     for (auto& c : commands_) out.push_back(c.name);
     std::ranges::sort(out);
     out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -925,10 +944,13 @@ class Ui {
           cursor_ = input_.size();
         }
         break;
-      case KeyType::wheel_up: scroll_ += 3; break;
-      case KeyType::wheel_down: scroll_ = std::max(0, scroll_ - 3); break;
+      case KeyType::wheel_up: scroll_ += (scroll_invert_ ? -1 : 1) * scroll_speed_ * (scroll_accel_ ? 2 : 1); break;
+      case KeyType::wheel_down: scroll_ -= (scroll_invert_ ? -1 : 1) * scroll_speed_ * (scroll_accel_ ? 2 : 1); break;
+      case KeyType::mouse_drag: scroll_ += (scroll_invert_ ? -1 : 1) * k.mouse_dy * (scroll_accel_ ? 2 : 1); break;
       case KeyType::pgup: scroll_ += std::max(1, term_.size().rows / 2); break;
       case KeyType::pgdn: scroll_ = std::max(0, scroll_ - std::max(1, term_.size().rows / 2)); break;
+      case KeyType::ctrl_home: scroll_ = 1'000'000; break;
+      case KeyType::ctrl_end: scroll_ = 0; break;
       case KeyType::tab: complete(); break;
       case KeyType::shift_tab: cycle_mode(); break;
       case KeyType::esc:
@@ -974,6 +996,7 @@ class Ui {
         break;
       default: break;
     }
+    scroll_ = std::max(0, scroll_);
     if (menu_stack_.empty()) refresh_menu();
   }
 
@@ -1060,21 +1083,38 @@ class Ui {
       out += std::format("\x1b[{};1H", ++row) + clip(line, size_t(sz.cols)) + R + "\x1b[K";
     };
     auto* agent = app_.agents->find(session_.agent);
+    std::string agent_color(theme().accent);
+    if (agent && agent->color.size() == 7 && agent->color.front() == '#')
+      try {
+        agent_color = std::format("\x1b[38;2;{};{};{}m", std::stoi(agent->color.substr(1, 2), nullptr, 16),
+                                  std::stoi(agent->color.substr(3, 2), nullptr, 16),
+                                  std::stoi(agent->color.substr(5, 2), nullptr, 16));
+      } catch (...) {
+      }
     std::string model = !shown_model_.empty() ? shown_model_ : !model_.empty() ? model_ : session_.model;
     if (model.empty())
       if (auto d = app_.providers->default_model()) model = d->ref();
     auto dot = glyph(" · ", " | ");
-    put(std::format(" {}shaman{}{}{}{}{}{}{}{}{}", BOLD, R, DIM, dot, R + std::string(theme().accent), agent ? agent->name : session_.agent,
-                    R + std::string(DIM) + dot, model, dot, (session_.title.empty() ? std::string("new session") : session_.title) + R));
+    for (auto& l : wrap(std::format(" {}shaman{}{}{}{}{}{}{}{}{}", BOLD, R, DIM, dot, R + agent_color, agent ? agent->name : session_.agent,
+                                   R + std::string(DIM) + dot, model, dot, (session_.title.empty() ? std::string("new session") : session_.title) + R),
+                           size_t(std::max(1, sz.cols))))
+      put(l);
     for (int i = 0; i < body_h; ++i) {
       int idx = first + i;
       put(" " + (idx < int(lines.size()) ? lines[idx] : ""));
+    }
+    if (max_scroll > 0) {
+      int thumb = int(double(scroll_) / double(max_scroll) * double(body_h - 1));
+      for (int i = 0; i < body_h; ++i) {
+        auto mark = i == body_h - 1 - thumb ? glyph("█", "#") : glyph("│", "|");
+        out += std::format("\x1b[{};{}H{}{}{}", i + 2, sz.cols, theme().accent, mark, R);
+      }
     }
     static const char* spinner[] = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
     static const char* ascii_spinner[] = {"|", "/", "-", "\\"};
     std::string spin = unicode() ? spinner[spin_ % 10] : ascii_spinner[spin_ % 4];
     auto secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - turn_start_).count();
-    std::string status = busy_ ? std::format(" {}{} working {}s{}esc to stop{}", theme().accent, spin, secs, DIM, R)
+    std::string status = busy_ ? std::format(" {}{} working {}s ", theme().accent, spin, secs) + theme().accent + "(esc to stop)" + R
                                : std::format(" {}enter send{}shift-tab mode{}ctrl-p commands{}", DIM, dot, dot, R);
     if (auto m = mode_label(); !m.empty()) status = std::format(" {}{}{}{}", theme().accent, m, R, status);
     if (auto e = runner_->effort(); !e.empty()) status += std::format("{}{}effort {}{}", DIM, dot, e, R);
@@ -1082,8 +1122,17 @@ class Ui {
     auto right_status = std::format("{}{}{} in{}{} out{}${:.4f}{}{} ", DIM, scroll_ ? std::format("{}{}{}", glyph("↑", "^"), scroll_, dot) : "",
                                     session_.usage.input, dot, session_.usage.output, dot, session_.cost, details_ ? dot + "details" : "", R);
     if (!statusline_.empty()) right_status = std::format("{}{}{} ", DIM, clip(statusline_, size_t(std::max(10, sz.cols / 2))), R);
-    int pad = sz.cols - 1 - int(display_width(status)) - int(display_width(right_status));  // never touch the last column
-    put(status + std::string(size_t(std::max(1, pad)), ' ') + right_status);
+    int right_w = int(display_width(right_status));
+    int avail = std::max(1, sz.cols - 1 - right_w - 1);  // status plus one space pad must fit before right_status
+    auto status_lines = wrap(status, size_t(std::max(1, avail)));
+    for (size_t i = 0; i < status_lines.size(); ++i) {
+      auto line = status_lines[i];
+      if (i + 1 == status_lines.size()) {
+        int pad = sz.cols - 1 - int(display_width(line)) - right_w;
+        line += std::string(size_t(std::max(0, pad)), ' ') + right_status;
+      }
+      put(line);
+    }
     put(std::string(DIM) + std::string(size_t(sz.cols - 1), '-'));
 
     // Input rows; compute the cursor's row/col.
@@ -1260,6 +1309,8 @@ class Ui {
   std::vector<std::string> history_;
   size_t hist_pos_ = 0;
   int scroll_ = 0;
+  int scroll_speed_ = 3;
+  bool scroll_accel_ = false, scroll_invert_ = false;
   bool details_ = false, dirty_ = true, quit_ = false;
   std::chrono::steady_clock::time_point turn_start_;
   std::atomic<bool> busy_{false}, cancel_{false};

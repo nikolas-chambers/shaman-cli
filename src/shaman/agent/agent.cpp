@@ -110,17 +110,21 @@ void Registry::apply(const std::string& name, const Json& spec, const std::strin
   if (spec.contains("tools"))
     for (auto& [tool, on] : spec["tools"].items()) a.tools[tool] = on.get<bool>();
   if (spec.contains("permission")) a.permission.merge_patch(spec["permission"]);
+  if (spec.contains("color") && spec["color"].is_string()) a.color = spec["color"];
+  if (spec.contains("hidden") && spec["hidden"].is_boolean()) a.hidden = spec["hidden"];
+  if (spec.contains("disabled") && spec["disabled"].is_boolean()) a.disabled = spec["disabled"];
   log::debug(log::Cat::agent, "agent {} from {}", name, source);
 }
 
 const Agent* Registry::find(const std::string& name) const {
   auto it = agents_.find(name);
-  return it == agents_.end() ? nullptr : &it->second;
+  return it == agents_.end() || it->second.disabled ? nullptr : &it->second;
 }
 
 std::vector<const Agent*> Registry::list() const {
   std::vector<const Agent*> out;
-  for (auto& [_, a] : agents_) out.push_back(&a);
+  for (auto& [_, a] : agents_)
+    if (!a.hidden && !a.disabled) out.push_back(&a);
   return out;
 }
 

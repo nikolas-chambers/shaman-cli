@@ -54,7 +54,12 @@ Json openai_responses_body(const ChatRequest& req) {
     body["tools"] = tools;
   }
   if (req.response_format.is_object()) body["text"] = {{"format", req.response_format}};
-  if (!req.tool_choice.empty()) body["tool_choice"] = req.tool_choice;
+  if (!req.tool_choice.empty()) {
+    if (req.tool_choice == "auto" || req.tool_choice == "none" || req.tool_choice == "required")
+      body["tool_choice"] = req.tool_choice;
+    else if (req.tool_choice.starts_with("tool:"))
+      body["tool_choice"] = {{"type", "function"}, {"name", req.tool_choice.substr(5)}};
+  }
   if (!req.reasoning_effort.empty()) {
     body["reasoning"] = {{"effort", req.reasoning_effort}, {"summary", "auto"}};
     body["include"] = Json::array({"reasoning.encrypted_content"});  // so reasoning survives store=false

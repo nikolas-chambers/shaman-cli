@@ -25,6 +25,10 @@ struct Info {
   std::vector<std::string> snapshots;  // git tree ids, one per user turn, for /undo
   std::string goal;                    // /goal: keep working until this is verified done
   std::vector<size_t> turn_starts;     // message index where each user turn began (parallel to snapshots)
+  std::vector<llm::Message> redo_messages;  // state before the last /revert, for /redo
+  std::vector<std::string> redo_snapshots;
+  std::vector<size_t> redo_turn_starts;
+  std::string redo_files;              // git tree of the worktree before the revert
 };
 
 // Sessions live under $XDG_DATA_HOME/shaman/projects/<project-id>/sessions/<id>/:

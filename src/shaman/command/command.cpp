@@ -1,5 +1,6 @@
 #include "shaman/command/command.hpp"
 
+#include <cctype>
 #include <fstream>
 #include <map>
 #include <regex>
@@ -50,6 +51,7 @@ std::vector<Command> discover(const Config& config, const fs::path& root) {
         if (k == "description") c.description = v;
         if (k == "agent") c.agent = v;
         if (k == "model") c.model = v;
+        if (k == "subagent") c.subagent = v;
       }
       found[c.name] = std::move(c);
     }
@@ -59,6 +61,7 @@ std::vector<Command> discover(const Config& config, const fs::path& root) {
     Command c{name, spec.value("description", ""), spec.value("template", ""), std::nullopt, std::nullopt, "config"};
     if (spec.contains("agent")) c.agent = spec["agent"].get<std::string>();
     if (spec.contains("model")) c.model = spec["model"].get<std::string>();
+    if (spec.contains("subagent")) c.subagent = spec["subagent"].get<std::string>();
     found[name] = std::move(c);
   }
   std::vector<Command> out;
@@ -78,7 +81,25 @@ const Command* find(const std::vector<Command>& commands, const std::string& nam
 std::string expand(const Command& cmd, const std::string& arguments, const fs::path& root) {
   if (cmd.fetch) return cmd.fetch(str::trim(arguments));
   std::string out = cmd.body;
-  auto words = str::split(str::trim(arguments), ' ');
+  std::vector<std::string> words;
+  std::string word;
+  char quote = 0;
+  bool has_word = false;
+  for (char ch : str::trim(arguments)) {
+    if (quote) {
+      if (ch == quote) quote = 0;
+      else word += ch;
+    } else if (ch == '"' || ch == '\'') {
+      quote = ch;
+      has_word = true;
+    } else if (std::isspace(static_cast<unsigned char>(ch))) {
+      if (has_word) words.push_back(word), word.clear(), has_word = false;
+    } else {
+      word += ch;
+      has_word = true;
+    }
+  }
+  if (has_word) words.push_back(word);
   for (int i = 9; i >= 1; --i)
     out = str::replace_all(out, "$" + std::to_string(i), size_t(i) <= words.size() ? words[i - 1] : "");
   // Shell first, so ${ARGUMENTS:-default} inside !`...` is expanded by the shell with ARGUMENTS in its env.
@@ -93,7 +114,12 @@ std::string expand(const Command& cmd, const std::string& arguments, const fs::p
     last = it->position() + it->length();
   }
   result += out.substr(last);
-  return str::replace_all(result, "$ARGUMENTS", arguments);
+  bool placeholder = cmd.body.find("$ARGUMENTS") != std::string::npos;
+  for (int i = 1; i <= 9 && !placeholder; ++i)
+    placeholder = cmd.body.find("$" + std::to_string(i)) != std::string::npos;
+  if (placeholder) return str::replace_all(result, "$ARGUMENTS", arguments);
+  auto args = str::trim(arguments);
+  return args.empty() ? result : result + "\n\n" + args;
 }
 
 }  // namespace shaman::command

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -83,11 +84,15 @@ class Runner {
   // Run one user turn. Returns the final assistant text.
   Result<std::string> prompt(Info& session, const std::string& text, Events& events, const PromptOptions& opts = {});
 
+  // Run a named subagent as its own session; commands can request one via `subagent:` front matter.
+  Result<std::string> run_subagent(const Info& parent, const std::string& agent_name, const std::string& prompt, Events& events);
+
   // Replace history with a summary to free context.
   Result<void> compact(Info& session, Events& events);
 
   // Restore files to the snapshot taken before the last user turn.
   Result<std::string> undo(Info& session);
+  Result<std::string> redo(Info& session);
 
   struct UserTurn {
     size_t index;       // 0-based turn number
@@ -139,6 +144,12 @@ class Runner {
   std::optional<std::string> pending_agent_;
   mutable std::mutex effort_mu_;
   std::string effort_;  // set by plan_exit, applied after the tool results
+  struct CreditState {
+    double usd = 0;
+    std::chrono::steady_clock::time_point at;
+    bool valid = false;
+  };
+  std::map<std::string, CreditState> credits_;
   std::map<std::string, std::unique_ptr<permission::Gate>> gates_;
   std::set<std::filesystem::path> read_files_;
   std::map<std::string, llm::ToolSpec> full_specs_;  // withheld from requests when deferTools is on

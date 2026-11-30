@@ -88,6 +88,7 @@ std::vector<ProviderInfo> builtin() {
   out.push_back(make("openrouter", "OpenRouter", Api::openai_chat, "https://openrouter.ai/api/v1", {"OPENROUTER_API_KEY"},
                      "https://openrouter.ai/keys"));
   out.back().headers = {{"HTTP-Referer", "https://github.com/nikolas-chambers/shaman-cli"}, {"X-Title", "shaman-cli"}};
+  out.back().credit_url = "https://openrouter.ai/api/v1/key";
   out.push_back(make("xai", "xAI", Api::openai_chat, "https://api.x.ai/v1", {"XAI_API_KEY"}, "https://console.x.ai",
                      {paid("grok-4.7", "Grok 4.7", 256'000, 32'000, 2, 6)}));
   out.push_back(make("deepseek", "DeepSeek", Api::openai_chat, "https://api.deepseek.com/v1", {"DEEPSEEK_API_KEY"},

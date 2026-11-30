@@ -1,6 +1,7 @@
 #include "shaman/session/runner.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <format>
 #include <set>
@@ -12,6 +13,7 @@
 #include "shaman/core/paths.hpp"
 #include "shaman/core/strings.hpp"
 #include "shaman/hooks/hooks.hpp"
+#include "shaman/provider/budget.hpp"
 #include "shaman/sandbox/sandbox.hpp"
 #include "shaman/session/format.hpp"
 #include "shaman/session/input.hpp"
@@ -209,6 +211,19 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
   constexpr size_t kMaxModels = 4;
   size_t tried = 0;
   Error last;
+  bool retry_for_credit = false;
+  auto available_usd = [&](const provider::Resolved& m, bool refresh) -> std::optional<double> {
+    if (m.endpoint.credit_url.empty()) return std::nullopt;
+    auto key = m.endpoint.credit_url + "|" + m.endpoint.base_url;
+    auto& state = credits_[key];
+    auto now = std::chrono::steady_clock::now();
+    if (!refresh && state.valid && now - state.at < std::chrono::seconds(60)) return state.usd;
+    if (auto usd = provider::remaining_credits(m.endpoint)) {
+      state = {*usd, now, true};
+      return *usd;
+    }
+    return state.valid ? std::optional<double>(state.usd) : std::nullopt;
+  };
   for (size_t m = 0; m < chain.size(); ++m) {
     if (m > 0) {
       auto next = s_.providers->resolve(chain[m]);
@@ -226,7 +241,10 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
     ++tried;
     for (int attempt = 0; attempt < 3; ++attempt) {
       if (s_.cancel && s_.cancel->load()) return fail("cancelled");
-      if (attempt > 0 && is_unreachable(last)) {  // one quick retry for a blip, then move on
+      bool credit_retry = retry_for_credit;
+      retry_for_credit = false;
+      if (credit_retry) {  // a refreshed budget is in hand; retry immediately with a smaller cap
+      } else if (attempt > 0 && is_unreachable(last)) {  // one quick retry for a blip, then move on
         if (attempt > 1) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
       } else if (attempt > 0 && last.message != "empty response from model") {
@@ -242,6 +260,22 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       req.model = model.model.id;
       // Per-model tweaks: temperature and effort unless the agent (or /effort) set them, extra body fields.
       req.timeout_s = model.model.timeout_s;
+      int64_t prompt_tokens = request_tokens(req);
+      int64_t cap = model.model.max_tokens > 0 ? model.model.max_tokens
+                                               : (prompt_tokens < 6000 ? 4096 : std::min<int64_t>(model.model.output, 16'384));
+      if (auto usd = available_usd(model, credit_retry); usd && model.model.cost_output > 0) {
+        double available = *usd - double(prompt_tokens) * model.model.cost_input / 1e6;
+        int64_t affordable = int64_t(available * 1e6 / model.model.cost_output * 0.95) - 256;
+        if (affordable < 256) {
+          events.notice(std::format("insufficient credits for {} (${:.4f} left)", model.ref(), *usd));
+          return fail("insufficient credits for " + model.ref());
+        }
+        if (affordable < cap) {
+          events.notice(std::format("credit budget: max_tokens {} -> {}", cap, affordable));
+          cap = affordable;
+        }
+      }
+      req.max_tokens = cap;
       if (req.response_format.is_null()) req.response_format = model.model.response_format;
       if (req.tool_choice.empty()) req.tool_choice = model.model.tool_choice;
       if (!req.temperature) req.temperature = model.model.temperature;
@@ -292,6 +326,12 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       }
       last = r.error();
       log::debug(log::Cat::provider, "{} attempt {} failed: {}", model.ref(), attempt + 1, last.message);
+      if (last.code == 402 && !model.endpoint.credit_url.empty()) {
+        credits_.erase(model.endpoint.credit_url + "|" + model.endpoint.base_url);
+        retry_for_credit = true;  // one fresh-budget retry, never a loop
+        events.notice("credit check failed; refreshing budget and retrying once");
+        continue;
+      }
       // Never retry once output reached the user; that would duplicate it.
       if (!last.retryable || streamed) return std::unexpected(last);
       if (is_unreachable(last) && attempt >= 1) {
@@ -773,6 +813,11 @@ Result<std::string> Runner::revert(Info& session, size_t n) {
   if (!ms) return std::unexpected(ms.error());
   auto cut = session.turn_starts[n];
   auto text = cut < ms->size() ? (*ms)[cut].text() : "";
+  session.redo_messages = *ms;
+  session.redo_snapshots = session.snapshots;
+  session.redo_turn_starts = session.turn_starts;
+  session.redo_files.clear();
+  if (auto snap = snapshot_for(s_.root).track()) session.redo_files = *snap;
   std::string files = "files unchanged (no snapshot for that turn)";
   if (n < session.snapshots.size() && !session.snapshots[n].empty()) {
     auto snap = snapshot_for(s_.root);
@@ -789,6 +834,47 @@ Result<std::string> Runner::revert(Info& session, size_t n) {
   read_files_.clear();
   log::debug(log::Cat::session, "reverted {} to turn {} ({})", session.id, n, files);
   return text;
+}
+
+Result<std::string> Runner::run_subagent(const Info& parent, const std::string& agent_name, const std::string& prompt, Events& events) {
+  auto* sub = s_.agents->find(agent_name);
+  if (!sub || sub->mode == agent::Mode::primary) return fail("no such subagent: " + agent_name);
+  auto child = s_.store->create(sub->name, parent.model, parent.id);
+  if (!child) return std::unexpected(child.error());
+  QuietEvents quiet(events, sub->name);
+  return prompt_as_subagent(*child, prompt, quiet);
+}
+
+Result<std::string> Runner::redo(Info& session) {
+  if (!session.redo_messages.empty()) {
+  if (auto r = s_.store->replace_messages(session.id, session.redo_messages); !r) return std::unexpected(r.error());
+  std::string files = "files unchanged";
+  if (!session.redo_files.empty()) {
+    auto snap = snapshot_for(s_.root);
+    auto changed = snap.diff(session.redo_files);
+    if (auto r = snap.restore(session.redo_files); !r) return std::unexpected(r.error());
+    files = changed.empty() ? "no file changes to redo" : "restored files:\n" + changed;
+  }
+  session.turn_starts = session.redo_turn_starts;
+  session.snapshots = session.redo_snapshots;
+  session.redo_messages.clear();
+  session.redo_snapshots.clear();
+  session.redo_turn_starts.clear();
+  session.redo_files.clear();
+  session.updated = now_ms();
+  s_.store->save(session);
+  read_files_.clear();
+  return "restored reverted turn; " + files;
+  }
+  if (session.redo_files.empty()) return fail("nothing to redo");
+  auto snap = snapshot_for(s_.root);
+  auto changed = snap.diff(session.redo_files);
+  if (auto r = snap.restore(session.redo_files); !r) return std::unexpected(r.error());
+  session.redo_files.clear();
+  session.updated = now_ms();
+  s_.store->save(session);
+  read_files_.clear();
+  return changed.empty() ? std::string("no file changes to redo") : changed;
 }
 
 Result<Info> Runner::fork(const Info& session, size_t n) {
@@ -812,9 +898,16 @@ Result<std::string> Runner::undo(Info& session) {
   auto tree = session.snapshots.back();
   auto snap = snapshot_for(s_.root);
   auto changed = snap.diff(tree);
+  session.redo_files.clear();
+  session.redo_messages.clear();
+  session.redo_snapshots.clear();
+  session.redo_turn_starts.clear();
+  if (auto current = snapshot_for(s_.root).track()) session.redo_files = *current;
   if (auto r = snap.restore(tree); !r) return std::unexpected(r.error());
   session.snapshots.pop_back();
+  session.updated = now_ms();
   s_.store->save(session);
+  read_files_.clear();
   return changed.empty() ? std::string("no file changes to undo") : changed;
 }
 

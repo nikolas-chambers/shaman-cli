@@ -11,13 +11,14 @@ struct Size {
 };
 
 enum class KeyType { none, ch, enter, backspace, del, tab, shift_tab, esc, up, down, left, right, home, end, pgup, pgdn,
-                     ctrl, paste, resize, eof, wheel_up, wheel_down };
+                     ctrl, paste, resize, eof, wheel_up, wheel_down, mouse_drag, ctrl_home, ctrl_end };
 
 struct Key {
   KeyType type = KeyType::none;
   std::string text;  // UTF-8 for ch/paste
   char ctrl = 0;     // 'a'..'z' for ctrl
   bool alt = false;
+  int mouse_dy = 0;  // rows moved by a finger drag (positive = down)
 };
 
 class Terminal {
@@ -36,6 +37,8 @@ class Terminal {
  private:
   bool ok_ = false;
   bool mouse_ = false;
+  bool dragging_ = false;
+  int last_mouse_y_ = -1;
   std::string out_;
   std::string pending_;
   Key parse();

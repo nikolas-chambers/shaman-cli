@@ -57,6 +57,9 @@ def make_handler(args):
         def do_GET(self):
             if "/releases/" in self.path:  # self-update check (SHAMAN_UPDATE_API)
                 return self.send_json(200, {"tag_name": "v9.9.9", "assets": []})
+            if self.path.rstrip("/").endswith("/key"):  # OpenRouter-style credit endpoint
+                return self.send_json(200, {"data": {"limit_remaining": args.remaining_credits,
+                                                     "effective_budget": {"remaining_usd": args.remaining_credits}}})
             if self.path.startswith("/search"):  # websearch (SHAMAN_SEARCH_URL), DuckDuckGo-like HTML
                 html = ('<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fdocs&rut=x">'
                         'Example <b>Docs</b></a><a class="result__snippet" href="#">The example &amp; snippet</a>')
@@ -85,6 +88,10 @@ def make_handler(args):
                 return self.send_json(404, {"error": {"message": "not found"}})
             if body.get("model") in args.rate_limit:
                 return self.send_json(429, {"error": {"message": "rate limited"}})
+            if args.max_afford and body.get("max_tokens", 0) > args.max_afford:
+                return self.send_json(402, {"error": {"message":
+                    f"This request requires more credits, or fewer max_tokens. You requested up to "
+                    f"{body.get('max_tokens')} tokens, but can only afford {args.max_afford}."}})
 
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -270,6 +277,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--rate-limit", action="append", default=[])
+    p.add_argument("--max-afford", type=int, default=0)
+    p.add_argument("--remaining-credits", type=float, default=0)
     p.add_argument("--log")
     p.add_argument("--script", type=lambda f: json.load(open(f)), default={})
     args = p.parse_args()

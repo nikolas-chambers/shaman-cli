@@ -149,7 +149,9 @@ Key Terminal::parse() {
                                {"\x1bOA", KeyType::up},    {"\x1bOB", KeyType::down},  {"\x1bOC", KeyType::right},
                                {"\x1bOD", KeyType::left},  {"\x1bOH", KeyType::home},  {"\x1bOF", KeyType::end},
                                {"\x1b[1~", KeyType::home}, {"\x1b[4~", KeyType::end},  {"\x1b[3~", KeyType::del},
-                               {"\x1b[5~", KeyType::pgup}, {"\x1b[6~", KeyType::pgdn}, {"\x1b[Z", KeyType::shift_tab}};
+                               {"\x1b[5~", KeyType::pgup}, {"\x1b[6~", KeyType::pgdn}, {"\x1b[Z", KeyType::shift_tab},
+                               {"\x1b[1;5H", KeyType::ctrl_home}, {"\x1b[1;5F", KeyType::ctrl_end},
+                               {"\x1b[5;5~", KeyType::ctrl_home}, {"\x1b[6;5~", KeyType::ctrl_end}};
     for (auto& s : seqs)
       if (pending_.starts_with(s.s)) {
         take(std::strlen(s.s));
@@ -160,10 +162,33 @@ Key Terminal::parse() {
       while (end < pending_.size() && pending_[end] != 'M' && pending_[end] != 'm') ++end;
       if (end == pending_.size() && read_more(pending_, 15))
         while (end < pending_.size() && pending_[end] != 'M' && pending_[end] != 'm') ++end;
-      int button = std::atoi(pending_.c_str() + 3);
+      std::string fields = pending_.substr(3, end - 3);
+      int value[3] = {0, 0, 0}, index = 0, number = 0;
+      for (char ch : fields) {
+        if (ch >= '0' && ch <= '9') number = number * 10 + (ch - '0');
+        else if (ch == ';' && index < 2) value[index++] = number, number = 0;
+      }
+      value[index] = number;
+      int button = value[0], y = value[2];
+      bool press = end < pending_.size() && pending_[end] == 'M';
       take(std::min(end + 1, pending_.size()));
       if (button == 64) return {KeyType::wheel_up};
       if (button == 65) return {KeyType::wheel_down};
+      if (button & 64) return {};
+      if ((button & 3) == 0) {  // primary button: finger drag
+        if (button & 32) {
+          if (dragging_ && y != last_mouse_y_) {
+            int dy = y - last_mouse_y_;
+            last_mouse_y_ = y;
+            return {KeyType::mouse_drag, "", 0, false, dy};
+          }
+        } else if (press) {
+          dragging_ = true;
+          last_mouse_y_ = y;
+        } else {
+          dragging_ = false;
+        }
+      }
       return {};
     }
     if (pending_.size() >= 2 && pending_[1] == '\r') {  // alt+enter: newline

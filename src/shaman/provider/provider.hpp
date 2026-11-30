@@ -40,6 +40,7 @@ struct ModelInfo {
   usage::Limits limits;               // optional rpm/rpd/tpm/tpd budget (0 = unlimited)
   Json response_format;               // structured output schema, e.g. {"type":"json_object"}
   std::string tool_choice;            // auto | none | required | tool:<name>
+  int64_t max_tokens = 0;             // explicit request cap; 0 = min(output, 16384)
   bool free() const { return is_free; }
 };
 
@@ -60,6 +61,8 @@ struct ProviderInfo {
   usage::Limits limits;        // defaults inherited by this provider's models
   Json response_format;
   std::string tool_choice;
+  int64_t max_tokens = 0;
+  std::string credit_url;  // optional GET endpoint returning remaining USD budget
 };
 
 struct Endpoint {
@@ -67,6 +70,7 @@ struct Endpoint {
   std::string api_key;
   std::string auth_header;  // empty: Authorization: Bearer <key>
   std::map<std::string, std::string> headers;
+  std::string credit_url;
 };
 
 using EventSink = std::function<void(const llm::StreamEvent&)>;

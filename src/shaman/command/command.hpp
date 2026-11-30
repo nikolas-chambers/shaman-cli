@@ -26,6 +26,7 @@ struct Command {
   std::optional<std::string> agent;
   std::optional<std::string> model;
   std::string source;
+  std::optional<std::string> subagent;
   // Commands whose text comes from elsewhere (MCP prompts): called with the arguments instead of `body`.
   std::function<std::string(const std::string& arguments)> fetch;
 };

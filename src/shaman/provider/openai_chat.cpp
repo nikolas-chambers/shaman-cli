@@ -63,10 +63,15 @@ Json openai_chat_body(const ChatRequest& req) {
     body["tools"] = tools;
   }
   if (req.response_format.is_object()) body["response_format"] = req.response_format;
-  if (!req.tool_choice.empty()) body["tool_choice"] = req.tool_choice;
-  if (req.temperature) body["temperature"] = *req.temperature;
+  if (!req.tool_choice.empty()) {
+    if (req.tool_choice == "auto" || req.tool_choice == "none" || req.tool_choice == "required")
+      body["tool_choice"] = req.tool_choice;
+    else if (req.tool_choice.starts_with("tool:"))
+      body["tool_choice"] = {{"type", "function"}, {"function", {{"name", req.tool_choice.substr(5)}}}};
+  }
   if (req.max_tokens > 0) body["max_tokens"] = req.max_tokens;
   if (!req.reasoning_effort.empty()) body["reasoning_effort"] = req.reasoning_effort;
+  else if (req.temperature) body["temperature"] = *req.temperature;
   if (req.extra_body.is_object()) body.merge_patch(req.extra_body);
   return body;
 }

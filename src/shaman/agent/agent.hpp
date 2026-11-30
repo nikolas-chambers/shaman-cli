@@ -25,6 +25,9 @@ struct Agent {
   int max_steps = 100;
   std::map<std::string, bool> tools;   // tool -> enabled; missing means enabled
   Json permission = Json::object();    // layered on top of config permissions
+  std::string color;                   // optional #rrggbb for the TUI
+  bool hidden = false;                 // hide from listings and subagent discovery
+  bool disabled = false;               // cannot be selected at all
   std::string source = "builtin";      // builtin | config | path to .md
 
   bool tool_enabled(const std::string& tool) const;

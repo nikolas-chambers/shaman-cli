@@ -41,11 +41,13 @@ int cmd_run(App& app, const Options& o, std::string message) {
   session::PromptOptions po;
   po.model = o.model;
   po.attachments = o.files;
+  std::optional<std::string> command_subagent;
   if (o.command) {
     auto commands = app.commands();
     auto* c = command::find(commands, *o.command);
     if (!c) return std::cerr << "unknown command: " << *o.command << "\n", 2;
     message = command::expand(*c, message, app.root);
+    if (c->subagent) command_subagent = *c->subagent;
     if (c->agent) s->agent = *c->agent;
     if (c->model && !po.model) po.model = c->model;
   }
@@ -57,6 +59,14 @@ int cmd_run(App& app, const Options& o, std::string message) {
   TerminalEvents term(o.reasoning);
   JsonEvents json;
   session::Events& ev = o.json ? static_cast<session::Events&>(json) : term;
+  if (command_subagent) {
+    auto* sub = app.agents->find(*command_subagent);
+    if (!sub) return std::cerr << "unknown subagent: " << *command_subagent << "\n", 2;
+    auto r = runner.run_subagent(*s, *command_subagent, message, ev);
+    std::cout << (r ? *r : r.error().message) << "\n";
+    return r ? 0 : 1;
+  }
+
   g_busy = true;
   auto r = runner.prompt(*s, message, ev, po);
   g_busy = false;
@@ -135,7 +145,7 @@ int cmd_repl(App& app, Options o) {
   bool color = stdout_is_tty();
   auto model = app.providers->resolve(o.model.value_or(s->model));
   if (!model) model = app.providers->default_model();
-  std::cout << std::format("shaman {} | agent {} | model {} | session {}\n/help for commands, ^C stops a turn, ^D quits\n",
+  std::cout << std::format("shaman {} | agent {} | model {} | session {}\n/help for commands, esc to stop · ^C stops a turn, ^D quits\n",
                            kVersion, s->agent, model ? model->ref() : "?", s->id);
   std::string line;
   while (true) {
@@ -158,7 +168,7 @@ int cmd_repl(App& app, Options o) {
         goto run_turn;
       }
       if (cmd == "help") {
-        std::cout << "/new /sessions /agent <name> /mode <m> /effort <e> /model <ref> /models /goal <text> /undo /turns /revert <n> /fork [n] /compact /todos /cost /exit";
+        std::cout << "/new /sessions /agent <name> /mode <m> /effort <e> /model <ref> /models /goal <text> /undo /redo /turns /revert <n> /fork [n] /compact /todos /cost /exit /quit";
         for (auto& c : commands) std::cout << " /" << c.name;
         std::cout << "\n";
         continue;
@@ -210,6 +220,11 @@ int cmd_repl(App& app, Options o) {
       }
       if (cmd == "undo") {
         auto r = runner.undo(*s);
+        std::cout << (r ? *r : r.error().message) << "\n";
+        continue;
+      }
+      if (cmd == "redo") {
+        auto r = runner.redo(*s);
         std::cout << (r ? *r : r.error().message) << "\n";
         continue;
       }

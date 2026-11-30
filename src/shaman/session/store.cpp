@@ -9,10 +9,14 @@
 namespace shaman::session {
 
 Json to_json(const Info& i) {
+  Json redo = Json::array();
+  for (auto& m : i.redo_messages) redo.push_back(llm::to_json(m));
   return {{"id", i.id}, {"title", i.title}, {"agent", i.agent}, {"model", i.model},
           {"parent_id", i.parent_id}, {"created", i.created}, {"updated", i.updated},
           {"usage", {{"input", i.usage.input}, {"output", i.usage.output}, {"cache_read", i.usage.cache_read}}},
-          {"cost", i.cost}, {"snapshots", i.snapshots}, {"goal", i.goal}, {"turn_starts", i.turn_starts}};
+          {"cost", i.cost}, {"snapshots", i.snapshots}, {"goal", i.goal}, {"turn_starts", i.turn_starts},
+          {"redo_messages", redo}, {"redo_snapshots", i.redo_snapshots},
+          {"redo_turn_starts", i.redo_turn_starts}, {"redo_files", i.redo_files}};
 }
 
 Info info_from_json(const Json& j) {
@@ -32,6 +36,14 @@ Info info_from_json(const Json& j) {
   i.snapshots = j.value("snapshots", std::vector<std::string>{});
   i.goal = j.value("goal", "");
   i.turn_starts = j.value("turn_starts", std::vector<size_t>{});
+  i.redo_snapshots = j.value("redo_snapshots", std::vector<std::string>{});
+  i.redo_turn_starts = j.value("redo_turn_starts", std::vector<size_t>{});
+  i.redo_files = j.value("redo_files", "");
+  for (auto& m : j.value("redo_messages", Json::array()))
+    try {
+      i.redo_messages.push_back(llm::message_from_json(m));
+    } catch (const Json::exception&) {
+    }
   return i;
 }
 

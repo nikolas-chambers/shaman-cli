@@ -52,6 +52,8 @@ void Registry::apply_config(const Json& providers) {
     p->limits = limits_from(get("limits"), p->limits);
     if (auto v = get("responseFormat"); v.is_object()) p->response_format = v;
     if (auto v = get("toolChoice"); v.is_string()) p->tool_choice = v;
+    if (auto v = get("maxTokens"); v.is_number_integer()) p->max_tokens = v.get<int64_t>();
+    if (auto v = get("creditURL"); v.is_string()) p->credit_url = v;
     auto models = spec.value("models", Json::object());
     for (auto& [mid, m] : models.items()) {
       if (!m.is_object()) continue;
@@ -61,6 +63,7 @@ void Registry::apply_config(const Json& providers) {
       info.limits = p->limits;
       info.response_format = p->response_format;
       info.tool_choice = p->tool_choice;
+      info.max_tokens = p->max_tokens;
       info.name = m.value("name", info.name);
       if (auto c = m.find("context"); c != m.end()) {  // a number is the window; an object holds tweaks
         if (c->is_number()) info.context = c->get<int64_t>();
@@ -83,6 +86,7 @@ void Registry::apply_config(const Json& providers) {
       info.limits = limits_from(m.value("limits", Json::object()), info.limits);
       if (auto f = m.find("responseFormat"); f != m.end() && f->is_object()) info.response_format = *f;
       info.tool_choice = m.value("toolChoice", info.tool_choice);
+      if (auto v = m.find("maxTokens"); v != m.end() && v->is_number_integer()) info.max_tokens = v->get<int64_t>();
       if (it != p->models.end()) *it = info;
       else p->models.push_back(info);
     }
@@ -130,7 +134,7 @@ Result<Resolved> Registry::resolve(std::string_view ref) const {
     if (k.source.empty())
       return fail(std::format("{} needs an API key: set {} or run `shaman auth login {}`", p.name,
                               p.env.empty() ? "one" : p.env.front(), p.id));
-    Endpoint e{p.base_url, k.key, p.auth_header, p.headers};
+    Endpoint e{p.base_url, k.key, p.auth_header, p.headers, p.credit_url};
     log::debug(log::Cat::provider, "resolved {}/{} -> {} (key: {})", p.id, m.id, e.base_url, k.source);
     return Resolved{p, m, e, m.api.value_or(p.api)};
   };

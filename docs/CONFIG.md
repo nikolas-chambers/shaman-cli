@@ -27,7 +27,8 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
 
   "agent": {
     "plan": { "model": "anthropic/claude-sonnet-5" },
-    "review": { "description": "Reviews diffs", "prompt": "Report bugs only.", "tools": { "write": false, "edit": false } }
+    "review": { "description": "Reviews diffs", "prompt": "Report bugs only.", "tools": { "write": false, "edit": false },
+                "color": "#ff6b6b", "hidden": false, "disabled": false, "max_steps": 40 }
   },
 
   "command": { "test": { "template": "Run the tests and fix failures. $ARGUMENTS", "description": "Fix tests" } },
@@ -67,7 +68,7 @@ tools: read, grep, glob, bash
 You are a strict reviewer. Report bugs only, with path:line.
 ```
 
-Command templates support `$ARGUMENTS`, `$1`..`$9`, `` !`shell` `` and `@file`.
+Command templates support `$ARGUMENTS`, `$1`..`$9`, `` !`shell` ``, `@file`, and front matter `agent`, `model` and `subagent`.
 
 Permission modes sit on top of the rules: `default` asks as configured, `acceptEdits` allows file edits inside the
 project without asking, `plan` switches to the read-only plan agent (which ends with `plan_exit`, asking you to
@@ -111,10 +112,12 @@ keychain, in portable mode, or with `SHAMAN_NO_KEYCHAIN=1`, the key is stored in
 "tui": {
   "theme": "halloween",      // shaman, dark, light, halloween, dracula, nord, gruvbox, solarized, monokai, sunset, ocean, forest, mono
   "accent": "#ff8c1a",       // optional colour overrides: accent, code, heading, add, del, warn, info
-  "mouse": true,             // wheel scrolling (hold Shift to select text); or /mouse
+  "mouse": true,             // wheel and finger-drag scrolling (hold Shift to select text); or /mouse
+  "scroll": { "speed": 3, "acceleration": false, "invert": false },
   "statusline": "~/.config/shaman/status.sh",   // gets the session as JSON on stdin; its first line shows bottom right
   "keybinds": { "ctrl+g": "/sessions", "ctrl+t": "/theme", "ctrl+y": "copy" }  // a slash command or palette, editor,
-                             // details, paste, copy, mode, clear, new
+                             // details, paste, copy, mode, clear, new, scroll:bottom, scroll:top,
+                             // scroll:halfup, scroll:halfdown
 }
 ```
 
@@ -143,6 +146,7 @@ you give:
     "baseURL": "http://gpu-box:8000/v1",
     "apiKeyCommand": "pass show lab/key",   // or "apiKey"; the command's output is reused for 45 minutes
     "authHeader": "api-key",         // send the key in this header instead of Authorization: Bearer
+    "creditURL": "https://openrouter.ai/api/v1/key",  // optional GET for the remaining USD budget
     "headers": { "X-Team": "core" },
     "body": { "top_p": 0.9 },        // extra request fields for every model here
     "limits": { "rpm": 30, "tpm": 8000 },  // optional default budget for every model here
@@ -164,6 +168,11 @@ you give:
 | `tools` | turn tools off for this model, e.g. `{"*": false, "read": true, "edit": true, "bash": true}` for a small model |
 | `responseFormat` | structured output request for OpenAI-compatible endpoints, e.g. `{"type":"json_object"}` or a JSON-schema `{"type":"json_schema","json_schema":{...}}` |
 | `toolChoice` | `auto`, `none`, `required` or `tool:<name>`; Anthropic accepts `auto`, `none`, `any`, `tool:<name>` |
+| `maxTokens` | cap sent as `max_tokens` / `max_output_tokens`. Default is 4096 for short prompts and `min(output, 16384)` otherwise |
+
+When a provider has a `creditURL` (built in for OpenRouter), shaman reads the remaining budget before each request and
+lowers `max_tokens` to what the prompt and output can actually afford. A 402 refreshes that budget once and retries with
+the smaller cap; it never parses provider error prose.
 | `context` | a number (window size) or an object: `window`, `limit` (use at most this many tokens), `pruneAt` (default 0.6: stub out old tool outputs above this share), `compactAt` (0.85: summarise), `keepToolOutputs` (6), `maxToolOutput` (characters per tool result) |
 | `limits` | `rpm`, `rpd`, `tpm`, `tpd` rate/token budgets (0 disables a check). Also accepted on the provider as a default. Counters are kept in `data/usage.json` and shared by all shaman processes; when a budget is full, shaman reports how long to wait and switches to a fallback model instead of sending a call that will fail. `retry-after` / `x-ratelimit-reset-after` from a 429 is honoured, up to 30s |
 

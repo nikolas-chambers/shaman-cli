@@ -63,6 +63,10 @@ export SHAMAN_MODEL=opencode/chat-test
 start_mock main
 export SHAMAN_ZEN_URL="$url"
 check "plain reply"          "echo: hello"                "$shaman" run hello
+check "short prompt cap"     "4096"                       bash -c "python3 -c \"
+import json
+reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
+print(reqs[-1].get('max_tokens'))\""
 check "piped stdin"          "echo: from a pipe"          bash -c "echo 'from a pipe' | '$shaman' run"
 check "tool round trip"      "tool said: the answer is 42" "$shaman" run read notes.txt
 check "json events"          '"type":"tool_end"'          "$shaman" run --format json read notes.txt
@@ -82,6 +86,11 @@ check "undo restores file"   "undo ok"                    bash -c "
   '$shaman' run --yolo run 'echo changed > u.txt' >/dev/null
   printf '/undo\n/exit\n' | '$shaman' -c >/dev/null
   grep -q original u.txt && echo 'undo ok'"
+check "redo restores file"   "redo ok"                    bash -c "
+  echo original > u.txt
+  '$shaman' run --yolo run 'echo changed > u.txt' >/dev/null
+  printf '/undo\n/redo\n/exit\n' | '$shaman' -c >/dev/null
+  grep -q changed u.txt && echo 'redo ok'"
 
 # --- attachments, commands, skills --------------------------------------------
 check "@file mention"        "the answer is 42"           "$shaman" run "summarise @notes.txt"
@@ -91,6 +100,11 @@ mkdir -p .shaman/commands .shaman/skills/demo
 printf -- '---\ndescription: greet\n---\nsay $ARGUMENTS loudly\n' > .shaman/commands/hi.md
 printf -- '---\nname: demo\ndescription: demo skill\n---\nDemo skill body.\n' > .shaman/skills/demo/SKILL.md
 check "custom command"       "echo: say there loudly"     "$shaman" run --command hi there
+check "command multiword args" "say hello world loudly"  "$shaman" run --command hi "hello world"
+printf -- '---\ndescription: two args\n---\nreport $1 and $2\n' > .shaman/commands/args.md
+check "command positional args" "report alpha and beta"  "$shaman" run --command args alpha beta gamma
+printf -- '---\ndescription: append args\n---\nsay nothing\n' > .shaman/commands/append.md
+check "command fallback args" "tail text"                 "$shaman" run --command append tail text
 check "skills discovered"    "demo skill"                 "$shaman" debug skills
 check "built-in skills"      "pdf  (built-in)"            "$shaman" debug skills
 check "built-in skill loads" "pdf_tool.py"                "$shaman" run 'call skill {"name":"pdf"}'
@@ -215,6 +229,11 @@ import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 last = reqs[-1]
 print('yes' if last.get('response_format', {}).get('type') == 'json_object' and last.get('tool_choice') == 'none' else 'no')\""
+check "named tool choice"     "yes"                       bash -c "env SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"chat-test\":{\"toolChoice\":\"tool:read\"}}}}}' '$shaman' run hi >/dev/null 2>&1; python3 -c \"
+import json
+reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
+choice = reqs[-1].get('tool_choice', {})
+print('yes' if choice.get('function', {}).get('name') == 'read' else 'no')\""
 unset SHAMAN_CONFIG_CONTENT
 check "model body and context" "top_k=5 cut=yes websearch=no" bash -c "SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"chat-test\":{\"body\":{\"top_k\":5},\"context\":{\"maxToolOutput\":8},\"tools\":{\"websearch\":false}}}}}}' '$shaman' run -m opencode/chat-test read notes.txt >/dev/null 2>&1; python3 -c \"
 import json
@@ -325,6 +344,16 @@ check "serve --pair"         "token="                     bash -c "timeout 2 '$s
 check "update notice in /info" '"update":"v9.9.9"'         bash -c "env -u SHAMAN_NO_UPDATE_CHECK SHAMAN_UPDATE_API='$url' SHAMAN_HOME='$tmp/uphome' '$shaman' serve --port 0 > '$tmp/up.out' 2>&1 & p=\$!; for i in \$(seq 50); do grep -q 'listening on' '$tmp/up.out' 2>/dev/null && break; sleep 0.1; done; sleep 1; curl -s --noproxy '*' \$(awk '/listening on/ {print \$5}' '$tmp/up.out')/info; kill \$p"
 check "upgrade check"        "v9.9.9 is available"        env SHAMAN_UPDATE_API="$url" "$shaman" upgrade --check
 check "tui smoke"            "tui ok"                     python3 "$repo/tests/e2e/tui_smoke.py" "$shaman"
+
+start_mock credit --remaining-credits 0.0005
+export SHAMAN_ZEN_URL="$url"
+export SHAMAN_CONFIG_CONTENT='{"provider":{"opencode":{"creditURL":"'"$url"'/key","models":{"chat-test":{"maxTokens":16384,"cost":{"input":0.035,"output":0.1405}}}}}}'
+check "credit preflight"     "credit budget"             "$shaman" run hi
+check "credit preflight cap" "capped"                    bash -c "python3 -c \"
+import json
+reqs = [json.loads(l) for l in open('$tmp/credit.requests.jsonl')]
+print('capped' if 0 < reqs[-1].get('max_tokens', 99999) <= 4000 else 'not capped')\""
+unset SHAMAN_CONFIG_CONTENT
 
 start_mock limited --rate-limit chat-test
 export SHAMAN_ZEN_URL="$url"

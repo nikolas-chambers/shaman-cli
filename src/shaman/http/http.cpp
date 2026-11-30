@@ -32,6 +32,10 @@ size_t on_write(char* ptr, size_t size, size_t n, void* user) {
   long status = 0;
   curl_easy_getinfo(ctx->curl, CURLINFO_RESPONSE_CODE, &status);
   if (status >= 300 || !ctx->on_data) {
+    if (ctx->res->body.size() + len > 512u * 1024u * 1024u) {
+      ctx->aborted = true;
+      return 0;
+    }
     ctx->res->body.append(ptr, len);
     return len;
   }
@@ -79,6 +83,14 @@ Result<Response> perform(const Request& req, const std::function<bool(std::strin
     curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, long(req.body.size()));
   }
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+  curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+  curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+  curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#else
+  curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+  curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+#endif
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, req.timeout_s);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 20L);
   curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");

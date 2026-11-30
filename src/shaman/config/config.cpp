@@ -216,6 +216,7 @@ Result<Config> Config::from_json(const Json& j) {
     c.model = j.value("model", "");
     c.default_agent = j.value("default_agent", c.default_agent);
     c.free_fallback = j.value("free_fallback", c.free_fallback);
+    c.defer_tools = j.value("deferTools", c.defer_tools);
     c.snapshot = j.value("snapshot", c.snapshot);
     c.permission = j.value("permission", Json::object());
     c.agent = j.value("agent", Json::object());

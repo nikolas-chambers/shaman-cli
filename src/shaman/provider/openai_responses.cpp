@@ -45,6 +45,7 @@ Json openai_responses_body(const ChatRequest& req) {
     }
   }
   Json body = {{"model", req.model}, {"input", input}, {"stream", true}, {"store", false}};
+  if (!req.cache_key.empty()) body["prompt_cache_key"] = req.cache_key;
   if (!req.system.empty()) body["instructions"] = req.system;
   if (!req.tools.empty()) {
     Json tools = Json::array();
@@ -52,6 +53,8 @@ Json openai_responses_body(const ChatRequest& req) {
       tools.push_back({{"type", "function"}, {"name", t.name}, {"description", t.description}, {"parameters", t.parameters}});
     body["tools"] = tools;
   }
+  if (req.response_format.is_object()) body["text"] = {{"format", req.response_format}};
+  if (!req.tool_choice.empty()) body["tool_choice"] = req.tool_choice;
   if (!req.reasoning_effort.empty()) {
     body["reasoning"] = {{"effort", req.reasoning_effort}, {"summary", "auto"}};
     body["include"] = Json::array({"reasoning.encrypted_content"});  // so reasoning survives store=false

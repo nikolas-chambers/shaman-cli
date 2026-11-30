@@ -22,7 +22,8 @@ namespace shaman::hooks {
 // and stderr says why: the tool call is refused, the prompt is rejected, or for Stop the agent keeps
 // working. Any other exit code is reported and ignored. A command may also print
 // {"decision": "block", "reason": "..."} on stdout instead of exiting 2.
-enum class Event { pre_tool_use, post_tool_use, user_prompt_submit, stop, session_start, notification };
+enum class Event { pre_tool_use, post_tool_use, user_prompt_submit, stop, session_start, notification,
+                   pre_compact, subagent_stop, session_end };
 
 const char* name(Event e);
 

@@ -51,11 +51,13 @@ commands:
   agents                    list agents
   agent create <name>       scaffold .shaman/agents/<name>.md
   sessions                  list sessions for this project
+  search <text>             full-text search across session messages
   export [id]               print a session (--format md|json|html, -o file)
   import <file>             import a session exported as JSON
   fork [id] [--turn N]      copy a session (up to turn N) into a new one
   share [id]                write a shareable HTML page
   stats [--days N]          token, cost and tool usage
+  usage [provider/model]    shared rate/token budget counters for a model
   mcp list                  MCP servers and their status
   mcp auth <name>           log in to an OAuth-protected MCP server
   mcp logout <name>         forget MCP tokens
@@ -160,8 +162,8 @@ int main(int argc, char** argv) {
   if (cmd == "acp") return acp::serve(cwd, {.allow_all = o.yolo});
   if (cmd == "run" && o.attach) return cmd_attach(o, str::join({pos.begin() + 1, pos.end()}, " "));
 
-  static const std::set<std::string> known{"run", "serve", "web", "models", "auth", "agents", "agent", "sessions",
-                                           "export", "import", "share", "stats", "mcp", "plugins", "pr", "github", "debug",
+  static const std::set<std::string> known{"run", "serve", "web", "models", "auth", "agents", "agent", "sessions", "search",
+                                           "export", "import", "share", "stats", "usage", "mcp", "plugins", "pr", "github", "debug",
                                            "worktree", "schedule", "doctor", "fork"};
   bool interactive = cmd.empty() || !known.contains(cmd);
   bool runtime = (interactive || cmd == "run" || cmd == "serve" || cmd == "web" || cmd == "pr" || cmd == "github" ||
@@ -216,11 +218,13 @@ int main(int argc, char** argv) {
   if (cmd == "auth") return cmd_auth(a, args);
   if (cmd == "agents" || cmd == "agent") return cmd_agents(a, args);
   if (cmd == "sessions") return cmd_sessions(a, args);
+  if (cmd == "search") return cmd_search(a, args);
   if (cmd == "export") return cmd_export(a, args);
   if (cmd == "import") return cmd_import(a, args);
   if (cmd == "fork") return cmd_fork(a, args);
   if (cmd == "share") return cmd_share(a, args);
   if (cmd == "stats") return cmd_stats(a, args);
+  if (cmd == "usage") return cmd_usage(a, args);
   if (cmd == "mcp") return cmd_mcp(a, args);
   if (cmd == "plugins") return cmd_plugins(a, args);
   if (cmd == "pr") return cmd_pr(a, o, args);

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <thread>
 #include <optional>
@@ -129,16 +130,20 @@ class Runner {
   Result<Turn> complete(provider::Resolved& model, const llm::ChatRequest& base, Events& events);
   permission::Gate& gate_for(const agent::Agent& agent);
   Result<std::string> prompt_as_subagent(Info& child, const std::string& text, Events& events);
-  tool::Output run_tool(const llm::ToolCallPart& call, const agent::Agent& agent, const Info& session, Events& events);
+  tool::Output run_tool(const llm::ToolCallPart& call, const agent::Agent& agent, const Info& session, Events& events,
+                        std::set<std::filesystem::path>* read_files = nullptr, bool track_loop = true);
 
   Services s_;
+  std::optional<Info> last_session_;
   std::atomic<permission::Mode> mode_{permission::Mode::normal};
   std::optional<std::string> pending_agent_;
   mutable std::mutex effort_mu_;
   std::string effort_;  // set by plan_exit, applied after the tool results
   std::map<std::string, std::unique_ptr<permission::Gate>> gates_;
   std::set<std::filesystem::path> read_files_;
+  std::map<std::string, llm::ToolSpec> full_specs_;  // withheld from requests when deferTools is on
   std::vector<tool::Todo> todos_;
+  std::mutex loop_mu_;
   std::vector<std::string> recent_calls_;  // doom-loop detection
   std::map<std::string, std::shared_ptr<process::Background>> jobs_;  // bash background=true
 

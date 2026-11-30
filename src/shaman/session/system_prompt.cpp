@@ -1,7 +1,5 @@
 #include "shaman/session/system_prompt.hpp"
 
-#include <chrono>
-#include <format>
 #include <fstream>
 #include <sstream>
 
@@ -25,13 +23,15 @@ static std::string platform() {
 std::string system_prompt(const agent::Agent& agent, const Config& config, const fs::path& root,
                           const std::string& model_ref) {
   std::string out;
+  (void)model_ref;  // intentionally excluded from the cached prefix
   if (agent.mode != agent::Mode::subagent) out += agent::prompts::base;
   if (!agent.prompt.empty()) out += (out.empty() ? "" : "\n\n") + agent.prompt;
 
+  // Keep this prefix byte-stable for prompt caching: no date or model here.
   std::error_code ec;
-  auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
-  out += std::format("\n\n<env>\nworking directory: {}\ngit repository: {}\nplatform: {}\ndate: {:%Y-%m-%d}\nmodel: {}\n</env>",
-                     root.string(), fs::exists(root / ".git", ec) ? "yes" : "no", platform(), today, model_ref);
+  out += std::string("\n\n<env>\nworking directory: ") + root.string() +
+         "\ngit repository: " + (fs::exists(root / ".git", ec) ? "yes" : "no") +
+         "\nplatform: " + platform() + "\n</env>";
 
   std::vector<fs::path> files;
   for (auto name : {"SHAMAN.md", "AGENTS.md"})

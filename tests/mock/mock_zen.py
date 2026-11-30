@@ -100,14 +100,16 @@ def make_handler(args):
                 self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
                 self.wfile.flush()
 
-            def tool_call(name, arguments):
-                event({"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+            def tool_call(name, arguments, index=0, finish=True):
+                cid = "call_" + str(index)
+                event({"tool_calls": [{"index": index, "id": cid, "type": "function",
                                        "function": {"name": name, "arguments": ""}}]})
                 raw = json.dumps(arguments)
                 half = len(raw) // 2  # split arguments across chunks like real servers do
-                event({"tool_calls": [{"index": 0, "function": {"arguments": raw[:half]}}]})
-                event({"tool_calls": [{"index": 0, "function": {"arguments": raw[half:]}}]})
-                event(finish="tool_calls")
+                event({"tool_calls": [{"index": index, "function": {"arguments": raw[:half]}}]})
+                event({"tool_calls": [{"index": index, "function": {"arguments": raw[half:]}}]})
+                if finish:
+                    event(finish="tool_calls")
 
             messages = body.get("messages", [])
             last = messages[-1] if messages else {"role": "user", "content": ""}
@@ -155,6 +157,9 @@ def make_handler(args):
                 tool_call("bash", {"command": prompt[4:].strip(), "description": "test command"})
             elif prompt.startswith("loop"):
                 tool_call("glob", {"pattern": "*.nothing"})
+            elif prompt == "parallel" or prompt.startswith("parallel "):
+                tool_call("read", {"filePath": "notes.txt"}, 0, False)
+                tool_call("glob", {"pattern": "*.txt"}, 1, True)
             elif prompt.startswith("call "):
                 # "call <tool> <json args>" invokes any tool, e.g. call mock_echo {"text": "hi"}
                 name, _, raw = prompt[5:].partition(" ")
@@ -240,7 +245,11 @@ def make_handler(args):
                 ev("content_block_stop", {"index": 1})
                 ev("message_delta", {"delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 20}})
             else:
-                reply = "anthropic says: " + (result["content"].split("\n")[0].split("\t", 1)[-1].strip() if result else text)
+                first = result["content"].split("\n")[0].split("\t", 1)[-1].strip() if result else text
+                if body.get("model") == "claude-test":  # the explicit Anthropic-protocol test
+                    reply = "anthropic says: " + first
+                else:  # default model: behave like the chat-completions branch
+                    reply = ("tool said: " if result else "echo: ") + first
                 if body.get("thinking") and result is not None:  # signed thinking from the tool turn must come back
                     signed = any(b.get("type") == "thinking" and b.get("signature") == "sig-1"
                                  for msg in body["messages"] if msg["role"] == "assistant" for b in msg["content"])

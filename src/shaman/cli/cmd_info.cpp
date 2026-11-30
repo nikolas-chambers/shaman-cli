@@ -251,6 +251,48 @@ int cmd_stats(App& app, const Args& args) {
   return 0;
 }
 
+int cmd_usage(App& app, const Args& args) {
+  auto model = args.positional.size() > 1 ? app.providers->resolve(args.positional[1]) : app.providers->default_model();
+  if (!model) {
+    std::cerr << model.error().message << "\n";
+    return 1;
+  }
+  auto r = app.usage->report(model->ref());
+  auto& l = model->model.limits;
+  auto show = [](const char* name, int64_t used, int limit) {
+    std::cout << std::format("  {:<3} {} / {}\n", name, used, limit > 0 ? std::to_string(limit) : "unlimited");
+  };
+  std::cout << model->ref() << " (shared across shaman processes)\n";
+  show("rpm", r.minute_requests, l.rpm);
+  show("rpd", r.day_requests, l.rpd);
+  show("tpm", r.minute_tokens, l.tpm);
+  show("tpd", r.day_tokens, l.tpd);
+  return 0;
+}
+
+int cmd_search(App& app, const Args& args) {
+  if (args.positional.size() < 2) return std::cerr << "usage: shaman search <text>\n", 2;
+  auto needle = str::lower(args.positional[1]);
+  int hits = 0;
+  for (auto& info : app.store->list()) {
+    auto msgs = app.store->messages(info.id);
+    if (!msgs) continue;
+    for (auto& m : *msgs) {
+      auto text = m.text();
+      auto at = str::lower(text).find(needle);
+      if (at == std::string::npos) continue;
+      size_t from = at > 40 ? at - 40 : 0;
+      auto snippet = str::lines(text.substr(from, 160));
+      std::cout << std::format("{}  {}\n    {}\n", info.id, info.title.empty() ? "(no title)" : info.title,
+                               snippet.empty() ? "" : snippet.front());
+      ++hits;
+      break;
+    }
+  }
+  if (!hits) std::cout << "no sessions match\n";
+  return 0;
+}
+
 int cmd_mcp(App& app, const Args& args) {
   auto& pos = args.positional;
   auto sub = pos.size() > 1 ? pos[1] : "list";

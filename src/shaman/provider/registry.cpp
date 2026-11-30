@@ -50,6 +50,8 @@ void Registry::apply_config(const Json& providers) {
     if (auto v = get("authHeader"); v.is_string()) p->auth_header = v;
     if (auto v = get("apiKeyCommand"); v.is_string()) p->key_command = v;
     p->limits = limits_from(get("limits"), p->limits);
+    if (auto v = get("responseFormat"); v.is_object()) p->response_format = v;
+    if (auto v = get("toolChoice"); v.is_string()) p->tool_choice = v;
     auto models = spec.value("models", Json::object());
     for (auto& [mid, m] : models.items()) {
       if (!m.is_object()) continue;
@@ -57,6 +59,8 @@ void Registry::apply_config(const Json& providers) {
       auto it = std::ranges::find_if(p->models, [&](const ModelInfo& x) { return x.id == mid; });
       ModelInfo info = it != p->models.end() ? *it : ModelInfo{mid, mid};
       info.limits = p->limits;
+      info.response_format = p->response_format;
+      info.tool_choice = p->tool_choice;
       info.name = m.value("name", info.name);
       if (auto c = m.find("context"); c != m.end()) {  // a number is the window; an object holds tweaks
         if (c->is_number()) info.context = c->get<int64_t>();
@@ -77,6 +81,8 @@ void Registry::apply_config(const Json& providers) {
       if (auto b = m.find("body"); b != m.end() && b->is_object()) info.body = *b;
       if (auto t = m.find("tools"); t != m.end() && t->is_object()) info.tools = *t;
       info.limits = limits_from(m.value("limits", Json::object()), info.limits);
+      if (auto f = m.find("responseFormat"); f != m.end() && f->is_object()) info.response_format = *f;
+      info.tool_choice = m.value("toolChoice", info.tool_choice);
       if (it != p->models.end()) *it = info;
       else p->models.push_back(info);
     }

@@ -465,6 +465,15 @@ class Ui {
     if (cmd == "cost")
       return add_block({Block::notice, std::format("{} input / {} output tokens ({} cached) · ${:.4f}", session_.usage.input,
                                                    session_.usage.output, session_.usage.cache_read, session_.cost)});
+    if (cmd == "usage") {
+      auto m = app_.providers->resolve(model_);
+      if (!m) return add_block({Block::error, m.error().message});
+      auto u = app_.usage->report(m->ref());
+      auto& l = m->model.limits;
+      auto lim = [](int64_t used, int limit) { return limit > 0 ? std::format("{} / {}", used, limit) : std::format("{} / ∞", used); };
+      return add_block({Block::notice, std::format("{} · rpm {} · rpd {} · tpm {} · tpd {}", m->ref(), lim(u.minute_requests, l.rpm),
+                                                   lim(u.day_requests, l.rpd), lim(u.minute_tokens, l.tpm), lim(u.day_tokens, l.tpd))});
+    }
     if (cmd == "todos") {
       std::string out;
       for (auto& t : runner_->todos()) out += "[" + t.status + "] " + t.content + "\n";
@@ -657,7 +666,7 @@ class Ui {
 
   std::vector<std::string> command_names() const {
     std::vector<std::string> out = {"new", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
-                                    "cost", "todos", "details", "editor", "help", "exit"};
+                                    "cost", "usage", "todos", "details", "editor", "help", "exit"};
     for (auto& c : commands_) out.push_back(c.name);
     std::ranges::sort(out);
     out.erase(std::unique(out.begin(), out.end()), out.end());

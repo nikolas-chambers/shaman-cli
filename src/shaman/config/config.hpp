@@ -38,6 +38,7 @@ struct Config {
   std::string model;        // "provider/model"; empty picks the best free model
   std::string default_agent = "build";
   bool free_fallback = true;  // on rate limits, hop to the next free model
+  bool defer_tools = false;   // send tool stubs + tool_search instead of every full schema
   bool snapshot = true;       // git-backed undo of file changes
   Json permission = Json::object();
   Json agent = Json::object();

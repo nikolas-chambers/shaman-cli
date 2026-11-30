@@ -83,7 +83,8 @@ Per model you can set reasoning effort, temperature, extra request fields, which
 it uses (for small or cheap models) and per-model `limits` (`rpm`/`rpd`/`tpm`/`tpd`) so a free tier is not exhausted;
 `/effort low|medium|high|off` changes thinking live. Counters are shared across CLI processes and 429 `retry-after`
 is honoured. Thinking is kept across tool
-calls where the API needs it. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-models).
+calls where the API needs it. `deferTools` sends tool-name stubs plus a `tool_search` tool instead of every full
+schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-models).
 
 ## Use
 
@@ -96,7 +97,7 @@ calls where the API needs it. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-
 | VS Code | the Shaman extension ([editors/vscode](editors/vscode)): chat in the sidebar, send a selection or file |
 | `shaman mcp list\|auth\|serve` | MCP servers (stdio, HTTP, OAuth); `serve` exposes shaman's tools over MCP |
 | `shaman github install` | `/shaman` comments on issues and PRs via GitHub Actions |
-| `shaman export\|import\|share\|stats\|fork` | Sessions as Markdown, JSON or a shareable HTML page |
+| `shaman export\|import\|share\|stats\|search\|usage\|fork` | Sessions as Markdown, JSON or a shareable HTML page; full-text search and shared budget counters |
 | `shaman worktree <name>` | Work in an isolated git worktree on its own branch |
 | `shaman schedule add "<cron>" <prompt>` | Recurring runs via cron |
 | `shaman doctor` | Check keys, network, tools, language servers, sandbox and platform |
@@ -104,7 +105,7 @@ calls where the API needs it. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-
 
 **In a session:** `/goal <objective>` keeps working until the goal is verified; `/revert` goes back to any earlier
 message with files restored; `/fork` branches the conversation; `/context` shows where the context window goes;
-`/effort`, `/mode`, `/theme`, `/undo`, `/compact`, `/copy [code]`, `/paste` (clipboard image, also Ctrl-V),
+`/effort`, `/mode`, `/theme`, `/undo`, `/compact`, `/usage`, `/copy [code]`, `/paste` (clipboard image, also Ctrl-V),
 `/export`, `/share`, custom commands and MCP prompts (`/server:prompt`). `!command` runs a shell command and sends its
 output with your next message; `# note` saves to project memory. Edits show a coloured diff.
 

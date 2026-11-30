@@ -38,6 +38,9 @@ TEST(usage_day_token_budget) {
   u.input = 60;
   u.output = 40;
   t.record("x/y", u);
+  auto report = t.report("x/y");
+  CHECK_EQ(report.day_requests, int64_t(1));
+  CHECK_EQ(report.day_tokens, int64_t(100));
   auto next = t.check("x/y", l, 10);
   CHECK(!next.allowed);
   CHECK(next.reason.find("TPD") != std::string::npos);

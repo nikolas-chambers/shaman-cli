@@ -10,7 +10,8 @@ namespace shaman::hooks {
 
 namespace {
 constexpr Event kAll[] = {Event::pre_tool_use, Event::post_tool_use, Event::user_prompt_submit,
-                          Event::stop, Event::session_start, Event::notification};
+                          Event::stop, Event::session_start, Event::notification,
+                          Event::pre_compact, Event::subagent_stop, Event::session_end};
 
 bool matches(const std::string& matcher, const std::string& subject) {
   if (matcher.empty() || matcher == "*") return true;
@@ -30,6 +31,9 @@ const char* name(Event e) {
     case Event::stop: return "Stop";
     case Event::session_start: return "SessionStart";
     case Event::notification: return "Notification";
+    case Event::pre_compact: return "PreCompact";
+    case Event::subagent_stop: return "SubagentStop";
+    case Event::session_end: return "SessionEnd";
   }
   return "";
 }

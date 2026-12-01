@@ -97,7 +97,7 @@ schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](do
 | VS Code | the Shaman extension ([editors/vscode](editors/vscode)): chat in the sidebar, send a selection or file |
 | `shaman mcp list\|auth\|serve` | MCP servers (stdio, HTTP, OAuth); `serve` exposes shaman's tools over MCP |
 | `shaman github install` | `/shaman` comments on issues and PRs via GitHub Actions |
-| `shaman export\|import\|share\|stats\|search\|usage\|fork` | Sessions as Markdown, JSON or a shareable HTML page; full-text search and shared budget counters |
+| `shaman export\|import\|share\|stats\|search\|usage\|fork\|session` | Sessions as Markdown/JSON/HTML (sanitized export), archive/unarchive, search, shared budget counters |
 | `shaman worktree <name>` | Work in an isolated git worktree on its own branch |
 | `shaman schedule add "<cron>" <prompt>` | Recurring runs via cron |
 | `shaman doctor` | Check keys, network, tools, language servers, sandbox and platform |
@@ -106,7 +106,7 @@ schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](do
 **In a session:** `/goal <objective>` keeps working until the goal is verified; `/revert` goes back to any earlier
 message with files restored; `/fork` branches the conversation; `/context` shows where the context window goes;
 `/effort`, `/mode`, `/theme`, `/undo`, `/compact`, `/usage`, `/copy [code]`, `/paste` (clipboard image, also Ctrl-V),
-`/export`, `/share`, custom commands and MCP prompts (`/server:prompt`). `!command` runs a shell command and sends its
+`/export [--sanitize]`, `/share`, custom commands and MCP prompts (`/server:prompt`). `!command` runs a shell command and sends its
 output with your next message; `# note` saves to project memory. Edits show a coloured diff.
 
 **Safety:** edits and commands ask first. `Shift-Tab` cycles ask-first, accept edits and plan mode (read-only; it

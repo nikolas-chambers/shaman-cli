@@ -43,7 +43,7 @@ int cmd_debug(App& app, const Args& args) {
     for (auto* a : app.agents->list()) {
       Json tools = a->tools;
       std::cout << std::format("{} ({}, from {})\n  tools: {}\n  permission: {}\n", a->name,
-                               a->mode == agent::Mode::subagent ? "subagent" : "primary", a->source, tools.dump(), a->permission.dump());
+                               a->mode == agent::Mode::subagent ? "subagent" : a->mode == agent::Mode::all ? "all" : "primary", a->source, tools.dump(), a->permission.dump());
     }
   } else if (what == "tools") {
     for (auto* t : app.tools.all()) std::cout << t->name() << "\n  " << t->description() << "\n  " << t->schema().dump() << "\n";

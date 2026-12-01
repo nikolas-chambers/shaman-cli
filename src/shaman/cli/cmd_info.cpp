@@ -141,14 +141,41 @@ int cmd_agents(App& app, const Args& args) {
     return 0;
   }
   for (auto* a : app.agents->list())
-    std::cout << std::format("  {:<10} {:<9} {}\n", a->name, a->mode == agent::Mode::subagent ? "subagent" : "primary", a->description);
+    std::cout << std::format("  {:<10} {:<9} {}\n", a->name, a->mode == agent::Mode::subagent ? "subagent" : a->mode == agent::Mode::all ? "all" : "primary", a->description);
   return 0;
 }
 
+static void print_session(const session::Info& s) {
+  std::cout << std::format("  {}  {:<8} {:>8} tok  {}\n", s.id, s.agent, s.usage.total(), s.title);
+}
+
 int cmd_sessions(App& app, const Args&) {
-  for (auto& s : app.store->list())
-    std::cout << std::format("  {}  {:<8} {:>8} tok  {}\n", s.id, s.agent, s.usage.total(), s.title);
+  for (auto& s : app.store->list()) print_session(s);
   return 0;
+}
+
+int cmd_session(App& app, const Args& args) {
+  auto& pos = args.positional;
+  std::string sub = pos.size() > 1 ? pos[1] : "";
+  if (sub == "archive") {
+    if (pos.size() < 3) return std::cerr << "usage: shaman session archive <id>\n", 2;
+    if (auto r = app.store->archive(pos[2]); !r) return std::cerr << r.error().message << "\n", 1;
+    std::cout << "archived " << pos[2] << "\n";
+    return 0;
+  }
+  if (sub == "unarchive") {
+    if (pos.size() < 3) return std::cerr << "usage: shaman session unarchive <id>\n", 2;
+    if (auto r = app.store->unarchive(pos[2]); !r) return std::cerr << r.error().message << "\n", 1;
+    std::cout << "unarchived " << pos[2] << "\n";
+    return 0;
+  }
+  if (sub == "list" || sub.empty()) {
+    bool archived = args.has("archived");
+    for (auto& s : archived ? app.store->list_archived() : app.store->list()) print_session(s);
+    return 0;
+  }
+  std::cerr << "usage: shaman session archive|unarchive|list [--archived]\n";
+  return 2;
 }
 
 static Result<session::Info> pick(App& app, const Args& args) {
@@ -163,9 +190,10 @@ int cmd_export(App& app, const Args& args) {
   auto ms = app.store->messages(s->id);
   if (!ms) return std::cerr << ms.error().message << "\n", 1;
   auto fmt = args.get("format").value_or("md");
-  std::string out = fmt == "json" ? session::export_json(*s, *ms).dump(2)
-                  : fmt == "html" ? session::export_html(*s, *ms)
-                                  : session::export_markdown(*s, *ms);
+  bool sanitize = args.has("sanitize") || args.has("redact");
+  std::string out = fmt == "json" ? session::export_json(*s, *ms, sanitize).dump(2)
+                  : fmt == "html" ? session::export_html(*s, *ms, sanitize)
+                                  : session::export_markdown(*s, *ms, sanitize);
   if (auto path = args.get("output")) {
     std::ofstream(*path) << out;
     std::cerr << "wrote " << *path << "\n";

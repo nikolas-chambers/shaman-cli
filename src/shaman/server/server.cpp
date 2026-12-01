@@ -216,7 +216,7 @@ class Server {
     if (M == "GET" && req.path == "/agents") {
       Json out = Json::array();
       for (auto* a : app_.agents->list())
-        out.push_back({{"name", a->name}, {"description", a->description}, {"mode", a->mode == agent::Mode::subagent ? "subagent" : "primary"}});
+        out.push_back({{"name", a->name}, {"description", a->description}, {"mode", a->mode == agent::Mode::subagent ? "subagent" : a->mode == agent::Mode::all ? "all" : "primary"}});
       return void(c.json(200, out.dump()));
     }
     if (M == "GET" && req.path == "/commands") {
@@ -300,7 +300,7 @@ class Server {
       }
       if (action == "/share" && M == "GET") {
         auto ms = app_.store->messages(id);
-        return void(c.respond(200, "text/html; charset=utf-8", session::export_html(*info, ms ? *ms : std::vector<llm::Message>{}),
+        return void(c.respond(200, "text/html; charset=utf-8", session::export_html(*info, ms ? *ms : std::vector<llm::Message>{}, true),
                               {{"Content-Disposition", "attachment; filename=\"" + id + ".html\""}}));
       }
       if (action == "/turns" && M == "GET") {

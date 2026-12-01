@@ -113,6 +113,9 @@ TEST(archive_roundtrip) {
   auto html = session::export_html(info, ms);
   CHECK(html.find("hello &lt;world&gt;") != std::string::npos);  // escaped
   CHECK(session::export_markdown(info, ms).find("## User") != std::string::npos);
+  std::vector<llm::Message> secret{llm::Message::user("sk-proj-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")};
+  auto md_s = session::export_markdown(info, secret, true);
+  CHECK(md_s.find("REDACTED") != std::string::npos);
 }
 
 TEST(strings_encoding) {

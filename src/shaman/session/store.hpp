@@ -46,8 +46,12 @@ class Store {
   Result<std::vector<llm::Message>> messages(const std::string& id) const;
   Result<void> replace_messages(const std::string& id, const std::vector<llm::Message>& ms) const;
   std::vector<Info> list() const;  // newest first, top-level only
+  std::vector<Info> list_archived() const;
   std::optional<Info> latest() const;
+  Result<void> archive(const std::string& id) const;
+  Result<void> unarchive(const std::string& id) const;
   const fs::path& dir() const { return dir_; }
+  fs::path archive_dir() const { return dir_.parent_path() / "archive"; }
 
  private:
   fs::path dir_;

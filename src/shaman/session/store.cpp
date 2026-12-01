@@ -120,19 +120,53 @@ Result<void> Store::replace_messages(const std::string& id, const std::vector<ll
   return {};
 }
 
-std::vector<Info> Store::list() const {
+static std::vector<Info> list_dir(const fs::path& dir) {
   std::vector<Info> out;
   std::error_code ec;
-  for (auto& e : fs::directory_iterator(dir_, ec))
-    if (auto i = get(e.path().filename().string()); i && i->parent_id.empty()) out.push_back(*i);
+  for (auto& e : fs::directory_iterator(dir, ec)) {
+    if (!e.is_directory(ec)) continue;
+    std::ifstream in(e.path() / "info.json");
+    if (!in) continue;
+    try { out.push_back(info_from_json(Json::parse(in))); } catch (...) {}
+  }
   std::ranges::sort(out, std::greater{}, &Info::updated);
   return out;
 }
+
+std::vector<Info> Store::list() const {
+  std::vector<Info> out;
+  for (auto& i : list_dir(dir_)) if (i.parent_id.empty()) out.push_back(i);
+  return out;
+}
+
+std::vector<Info> Store::list_archived() const { return list_dir(archive_dir()); }
 
 std::optional<Info> Store::latest() const {
   auto all = list();
   if (all.empty()) return std::nullopt;
   return all.front();
+}
+
+Result<void> Store::archive(const std::string& id) const {
+  auto src = dir_ / id;
+  auto dst = archive_dir() / id;
+  std::error_code ec;
+  if (!fs::is_directory(src, ec)) return fail("no such session: " + id);
+  fs::create_directories(archive_dir(), ec);
+  fs::rename(src, dst, ec);
+  if (ec) return fail("cannot archive session: " + ec.message());
+  return {};
+}
+
+Result<void> Store::unarchive(const std::string& id) const {
+  auto src = archive_dir() / id;
+  auto dst = dir_ / id;
+  std::error_code ec;
+  if (!fs::is_directory(src, ec)) return fail("no such archived session: " + id);
+  fs::create_directories(dir_, ec);
+  fs::rename(src, dst, ec);
+  if (ec) return fail("cannot unarchive session: " + ec.message());
+  return {};
 }
 
 }  // namespace shaman::session

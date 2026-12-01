@@ -8,9 +8,9 @@
 // Getting sessions out of (and into) shaman.
 namespace shaman::session {
 
-Json export_json(const Info& info, const std::vector<llm::Message>& messages);
-std::string export_markdown(const Info& info, const std::vector<llm::Message>& messages);
-std::string export_html(const Info& info, const std::vector<llm::Message>& messages);  // self-contained page
+Json export_json(const Info& info, const std::vector<llm::Message>& messages, bool sanitize = false);
+std::string export_markdown(const Info& info, const std::vector<llm::Message>& messages, bool sanitize = false);
+std::string export_html(const Info& info, const std::vector<llm::Message>& messages, bool sanitize = false);  // self-contained page
 Result<Info> import_json(Store& store, const Json& archive);
 
 struct Stats {

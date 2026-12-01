@@ -162,7 +162,7 @@ int main(int argc, char** argv) {
   if (cmd == "acp") return acp::serve(cwd, {.allow_all = o.yolo});
   if (cmd == "run" && o.attach) return cmd_attach(o, str::join({pos.begin() + 1, pos.end()}, " "));
 
-  static const std::set<std::string> known{"run", "serve", "web", "models", "auth", "agents", "agent", "sessions", "search",
+  static const std::set<std::string> known{"run", "serve", "web", "models", "auth", "agents", "agent", "sessions", "session", "search",
                                            "export", "import", "share", "stats", "usage", "mcp", "plugins", "pr", "github", "debug",
                                            "worktree", "schedule", "doctor", "fork"};
   bool interactive = cmd.empty() || !known.contains(cmd);
@@ -218,6 +218,7 @@ int main(int argc, char** argv) {
   if (cmd == "auth") return cmd_auth(a, args);
   if (cmd == "agents" || cmd == "agent") return cmd_agents(a, args);
   if (cmd == "sessions") return cmd_sessions(a, args);
+  if (cmd == "session") return cmd_session(a, args);
   if (cmd == "search") return cmd_search(a, args);
   if (cmd == "export") return cmd_export(a, args);
   if (cmd == "import") return cmd_import(a, args);

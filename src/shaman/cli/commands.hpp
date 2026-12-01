@@ -28,6 +28,7 @@ int cmd_models(App& app, const Args& args);
 int cmd_auth(App& app, const Args& args);
 int cmd_agents(App& app, const Args& args);
 int cmd_sessions(App& app, const Args& args);
+int cmd_session(App& app, const Args& args);
 int cmd_export(App& app, const Args& args);
 int cmd_import(App& app, const Args& args);
 int cmd_fork(App& app, const Args& args);

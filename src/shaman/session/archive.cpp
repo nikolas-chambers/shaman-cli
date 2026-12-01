@@ -5,15 +5,29 @@
 
 #include "shaman/core/id.hpp"
 #include "shaman/core/strings.hpp"
+#include "shaman/session/redact.hpp"
 #include "shaman/version.hpp"
 
 namespace shaman::session {
 
 using namespace llm;
 
-Json export_json(const Info& info, const std::vector<Message>& messages) {
+static std::vector<Message> sanitized(std::vector<Message> messages) {
+  for (auto& m : messages)
+    for (auto& p : m.parts) {
+      if (auto* t = std::get_if<TextPart>(&p)) redact_secrets(t->text);
+      else if (auto* c = std::get_if<ToolCallPart>(&p)) {
+        auto s = c->input.dump();
+        if (redact_secrets(s) > 0) c->input = Json::parse(s, nullptr, false);
+      } else if (auto* r = std::get_if<ToolResultPart>(&p)) redact_secrets(r->output);
+    }
+  return messages;
+}
+
+Json export_json(const Info& info, const std::vector<Message>& messages, bool sanitize) {
+  auto ms_src = sanitize ? sanitized(messages) : messages;
   Json ms = Json::array();
-  for (auto& m : messages) ms.push_back(to_json(m));
+  for (auto& m : ms_src) ms.push_back(to_json(m));
   return {{"format", "shaman-session"}, {"version", 1}, {"shaman", kVersion}, {"info", to_json(info)}, {"messages", ms}};
 }
 
@@ -22,10 +36,11 @@ static std::string date(int64_t ms) {
   return std::format("{:%Y-%m-%d %H:%M}", std::chrono::floor<std::chrono::minutes>(tp));
 }
 
-std::string export_markdown(const Info& info, const std::vector<Message>& messages) {
+std::string export_markdown(const Info& info, const std::vector<Message>& messages, bool sanitize) {
+  auto ms_src = sanitize ? sanitized(messages) : messages;
   std::string out = std::format("# {}\n\n`{}` · agent {} · model {} · {}\n\n", info.title.empty() ? info.id : info.title,
                                 info.id, info.agent, info.model, date(info.created));
-  for (auto& m : messages) {
+  for (auto& m : ms_src) {
     bool results = !m.parts.empty() && std::holds_alternative<ToolResultPart>(m.parts.front());
     if (!results) out += m.role == Role::user ? "## User\n\n" : "## Assistant\n\n";
     for (auto& p : m.parts) {
@@ -56,9 +71,10 @@ static std::string esc(std::string_view s) {
   return out;
 }
 
-std::string export_html(const Info& info, const std::vector<Message>& messages) {
+std::string export_html(const Info& info, const std::vector<Message>& messages, bool sanitize) {
+  auto ms_src = sanitize ? sanitized(messages) : messages;
   std::string body;
-  for (auto& m : messages) {
+  for (auto& m : ms_src) {
     bool results = !m.parts.empty() && std::holds_alternative<ToolResultPart>(m.parts.front());
     std::string cls = results ? "tool" : m.role == Role::user ? "user" : "assistant";
     body += "<section class=\"" + cls + "\">";

@@ -68,7 +68,9 @@ tools: read, grep, glob, bash
 You are a strict reviewer. Report bugs only, with path:line.
 ```
 
-Command templates support `$ARGUMENTS`, `$1`..`$9`, `` !`shell` ``, `@file`, and front matter `agent`, `model` and `subagent`.
+Command templates support `$ARGUMENTS`, `$1`..`$9`, `` !`shell` ``, `@file`, and front matter `agent`, `model` and `subagent`. Model refs support variants like `provider/model#high`.
+
+Sessions: `shaman session archive|unarchive|list [--archived]` manages archived sessions; `shaman export ... --sanitize` redacts secrets.
 
 Permission modes sit on top of the rules: `default` asks as configured, `acceptEdits` allows file edits inside the
 project without asking, `plan` switches to the read-only plan agent (which ends with `plan_exit`, asking you to

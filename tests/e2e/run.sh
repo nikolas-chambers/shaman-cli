@@ -76,6 +76,7 @@ check "read-only bash ok"    "[exit code 0]"              "$shaman" run --format
 check "doom loop guard"      "identical tool call"        "$shaman" run --format json loop
 check "continue session"     "echo: again"                "$shaman" run -c again
 check "sessions listed"      "hello"                      "$shaman" sessions
+check "session archive"      "archived"                   bash -c "id=\$($shaman sessions | awk '{print \$1; exit}'); $shaman session archive \"\$id\" && $shaman session list --archived | grep -q \"\$id\" && $shaman session unarchive \"\$id\" && echo archived"
 check "session search"       "again"                      "$shaman" search again
 check "trace written"        "trace ok"                   bash -c "'$shaman' run --trace '$tmp/t.jsonl' hi >/dev/null && grep -q tool_call '$tmp/t.jsonl' || grep -q '\"kind\":\"request\"' '$tmp/t.jsonl' && echo 'trace ok'"
 check "debug categories"     "provider"                   "$shaman" --debug=provider run hi

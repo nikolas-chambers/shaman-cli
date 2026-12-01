@@ -506,8 +506,9 @@ class Ui {
     fs::create_directories(dir, ec);
     auto path = dir / (session_.id + ext);
     std::ofstream out(path);
-    out << (html ? session::export_html(session_, *ms) : arg == "json" ? session::export_json(session_, *ms).dump(2)
-                                                                       : session::export_markdown(session_, *ms));
+    bool sanitize = arg.find("sanitize") != std::string::npos || arg.find("redact") != std::string::npos;
+      out << (html ? session::export_html(session_, *ms, sanitize) : arg.find("json") != std::string::npos ? session::export_json(session_, *ms, sanitize).dump(2)
+                                                                       : session::export_markdown(session_, *ms, sanitize));
     add_block({Block::notice, (cmd == "share" ? "shareable page: " : "exported to ") + path.string()});
   }
 
@@ -1123,16 +1124,10 @@ class Ui {
                                     session_.usage.input, dot, session_.usage.output, dot, session_.cost, details_ ? dot + "details" : "", R);
     if (!statusline_.empty()) right_status = std::format("{}{}{} ", DIM, clip(statusline_, size_t(std::max(10, sz.cols / 2))), R);
     int right_w = int(display_width(right_status));
-    int avail = std::max(1, sz.cols - 1 - right_w - 1);  // status plus one space pad must fit before right_status
-    auto status_lines = wrap(status, size_t(std::max(1, avail)));
-    for (size_t i = 0; i < status_lines.size(); ++i) {
-      auto line = status_lines[i];
-      if (i + 1 == status_lines.size()) {
-        int pad = sz.cols - 1 - int(display_width(line)) - right_w;
-        line += std::string(size_t(std::max(0, pad)), ' ') + right_status;
-      }
-      put(line);
-    }
+    int avail = std::max(1, sz.cols - 1 - right_w - 1);  // keep status on one row to avoid layout break
+    auto status_line = clip(status, size_t(std::max(1, avail)));
+    int pad = sz.cols - 1 - int(display_width(status_line)) - right_w;
+    put(status_line + std::string(size_t(std::max(0, pad)), ' ') + right_status);
     put(std::string(DIM) + std::string(size_t(sz.cols - 1), '-'));
 
     // Input rows; compute the cursor's row/col.

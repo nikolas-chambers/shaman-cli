@@ -17,7 +17,8 @@ struct Resolved {
   ModelInfo model;
   Endpoint endpoint;
   Api api = Api::openai_chat;
-  std::string ref() const { return provider.id + "/" + model.id; }
+  std::string variant;
+  std::string ref() const { return provider.id + "/" + model.id + (variant.empty() ? "" : "#" + variant); }
   std::unique_ptr<Provider> connect() const { return make(api, endpoint, model.output); }
 };
 

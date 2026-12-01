@@ -125,9 +125,14 @@ std::vector<ModelInfo> Registry::visible_models(const ProviderInfo& p) const { r
 
 Result<Resolved> Registry::resolve(std::string_view ref) const {
   std::string pid, mid(ref);
-  if (auto slash = ref.find('/'); slash != std::string_view::npos) {
-    pid = ref.substr(0, slash);
-    mid = ref.substr(slash + 1);  // OpenRouter ids contain slashes themselves: keep the rest intact
+  std::string variant;
+  if (auto hash = mid.rfind('#'); hash != std::string::npos) {
+    variant = mid.substr(hash + 1);
+    mid = mid.substr(0, hash);
+  }
+  if (auto slash = mid.find('/'); slash != std::string::npos) {
+    pid = mid.substr(0, slash);
+    mid = mid.substr(slash + 1);  // OpenRouter ids contain slashes themselves: keep the rest intact
   }
   auto build = [&](const ProviderInfo& p, const ModelInfo& m) -> Result<Resolved> {
     auto k = key(p);
@@ -135,8 +140,10 @@ Result<Resolved> Registry::resolve(std::string_view ref) const {
       return fail(std::format("{} needs an API key: set {} or run `shaman auth login {}`", p.name,
                               p.env.empty() ? "one" : p.env.front(), p.id));
     Endpoint e{p.base_url, k.key, p.auth_header, p.headers, p.credit_url};
-    log::debug(log::Cat::provider, "resolved {}/{} -> {} (key: {})", p.id, m.id, e.base_url, k.source);
-    return Resolved{p, m, e, m.api.value_or(p.api)};
+    ModelInfo mm = m;
+    if (!variant.empty()) mm.reasoning_effort = variant;
+    log::debug(log::Cat::provider, "resolved {}/{}{} -> {} (key: {})", p.id, mm.id, variant.empty() ? "" : "#" + variant, e.base_url, k.source);
+    return Resolved{p, mm, e, mm.api.value_or(p.api), variant};
   };
 
   for (auto& p : providers_) {

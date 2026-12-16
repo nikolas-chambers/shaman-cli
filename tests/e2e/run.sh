@@ -289,12 +289,14 @@ check "stats"                "tool calls"                 "$shaman" stats
 check "usage counters"       "rpm"                        "$shaman" usage opencode/chat-test
 
 # --- server, attach, SDK, ACP, MCP serve ---------------------------------------
-"$shaman" serve --port 0 >"$tmp/serve.out" 2>&1 &
+env SHAMAN_CONFIG_CONTENT='{"provider":{"opencode":{"apiKey":"sk-test-secret"}}}' "$shaman" serve --port 0 >"$tmp/serve.out" 2>&1 &
 pids+=($!)
 for _ in $(seq 50); do grep -q "listening on" "$tmp/serve.out" 2>/dev/null && break; sleep 0.1; done
 srv="$(awk '/listening on/ {print $5}' "$tmp/serve.out")"
 check "server health"        '"version"'                  curl -s --noproxy '*' "$srv/health"
 check "server web ui"        "<title>shaman</title>"      curl -s --noproxy '*' "$srv/"
+check "server config redacted" "[redacted]"              curl -s --noproxy '*' "$srv/config"
+check "server config hides secret" "hidden"              bash -c "! curl -s --noproxy '*' '$srv/config' | grep -q sk-test-secret && echo hidden"
 check "run --attach"         "echo: attached"             "$shaman" run --attach "$srv" attached
 check "python client sdk"    "tool said: the answer is 42" python3 -c "
 import sys; sys.path.insert(0, '$repo/sdk/python')

@@ -2,6 +2,8 @@
 
 #include "shaman/update/update.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <iostream>
 #include <list>
@@ -46,6 +48,28 @@ struct Bus {
       it = (*it)->sse(type, payload) ? std::next(it) : subscribers.erase(it);
   }
 };
+
+// /config is useful for debugging but must never hand out credentials.
+Json redacted_config(Json v, bool in_env = false) {
+  if (v.is_array()) {
+    for (auto& item : v) item = redacted_config(std::move(item), in_env);
+    return v;
+  }
+  if (!v.is_object()) return v;
+  for (auto& [key, value] : v.items()) {
+    std::string lower = key;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    bool sensitive = lower.find("apikey") != std::string::npos || lower.find("api_key") != std::string::npos ||
+                     lower.find("token") != std::string::npos || lower.find("secret") != std::string::npos ||
+                     lower.find("password") != std::string::npos || lower.find("authorization") != std::string::npos ||
+                     lower.find("cookie") != std::string::npos;
+    if ((sensitive || in_env) && value.is_string() && !value.get<std::string>().empty())
+      value = "[redacted]";
+    else
+      value = redacted_config(std::move(value), in_env || lower == "environment" || lower == "env");
+  }
+  return v;
+}
 
 // Per-session runtime: one Runner (keeps read files, todos, "always" grants) and a cancel flag.
 struct Live {
@@ -192,7 +216,7 @@ class Server {
     if (M == "GET" && (req.path == "/" || req.path == "/index.html"))
       return void(c.respond(200, "text/html; charset=utf-8", embedded::web_index));
     if (M == "GET" && req.path == "/health") return void(c.json(200, Json{{"version", kVersion}}.dump()));
-    if (M == "GET" && req.path == "/config") return void(c.json(200, app_.config.raw.dump()));
+    if (M == "GET" && req.path == "/config") return void(c.json(200, redacted_config(app_.config.raw).dump()));
     if (M == "GET" && req.path == "/info") {
       auto d = app_.providers->default_model();
       std::string update;

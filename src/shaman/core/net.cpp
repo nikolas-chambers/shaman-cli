@@ -116,8 +116,7 @@ std::string_view status_text(int s) {
 
 bool Connection::respond(int status, std::string_view type, std::string_view body,
                          const std::map<std::string, std::string>& extra) {
-  std::string head = std::format("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n"
-                                 "Access-Control-Allow-Origin: *\r\n",
+  std::string head = std::format("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
                                  status, status_text(status), type, body.size());
   for (auto& [k, v] : extra) head += k + ": " + v + "\r\n";
   return write(head + "\r\n") && write(body);
@@ -125,7 +124,7 @@ bool Connection::respond(int status, std::string_view type, std::string_view bod
 
 bool Connection::start_sse() {
   return write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n"
-               "Connection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n");
+               "Connection: close\r\n\r\n");
 }
 
 bool Connection::sse(std::string_view event, std::string_view data) {

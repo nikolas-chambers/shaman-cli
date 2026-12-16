@@ -1,5 +1,6 @@
 #include "shaman/provider/catalog.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 
@@ -173,7 +174,13 @@ std::optional<std::vector<ModelInfo>> cached(const std::string& provider_id) {
     std::vector<ModelInfo> out;
     for (auto& m : Json::parse(in)) {
       ModelInfo info{m.at("id"), m.value("name", m.at("id").get<std::string>())};
-      info.is_free = m.value("free", false);
+      info.context = m.value("context", info.context);
+      info.output = m.value("output", info.output);
+      info.cost_input = m.value("costInput", info.cost_input);
+      info.cost_output = m.value("costOutput", info.cost_output);
+      info.vision = m.value("vision", info.vision);
+      info.is_free = m.value("free", info.is_free);
+      if (m.contains("api") && m["api"].is_string()) info.api = parse_api(m["api"].get<std::string>());
       out.push_back(info);
     }
     return out;
@@ -204,9 +211,17 @@ Result<std::vector<ModelInfo>> refresh(const ProviderInfo& p, const std::string&
       std::string id = m.at("id");
       if (id.starts_with("models/")) id = id.substr(7);  // Gemini prefixes ids
       if (!chat_model(id)) continue;
-      ModelInfo info{id, m.value("display_name", m.value("name", id))};
-      // Zen marks free models by id; everything else is assumed paid.
-      info.is_free = false;
+      auto known = std::find_if(p.models.begin(), p.models.end(), [&](const ModelInfo& x) { return x.id == id; });
+      ModelInfo info = known != p.models.end() ? *known : ModelInfo{id, id};
+      if (m.contains("display_name") && m["display_name"].is_string())
+        info.name = m["display_name"].get<std::string>();
+      else if (m.contains("name") && m["name"].is_string())
+        info.name = m["name"].get<std::string>();
+      if (known == p.models.end()) {
+        // Unknown live models get neutral defaults; known models keep their
+        // curated context/output/cost/vision/free metadata.
+        info.is_free = false;
+      }
       out.push_back(info);
     }
   } catch (const Json::exception& e) {
@@ -215,7 +230,12 @@ Result<std::vector<ModelInfo>> refresh(const ProviderInfo& p, const std::string&
   log::debug(log::Cat::provider, "{}: {} models live", p.id, out.size());
 
   Json cache = Json::array();
-  for (auto& m : out) cache.push_back({{"id", m.id}, {"name", m.name}, {"free", m.is_free}});
+  for (auto& m : out) {
+    Json entry = {{"id", m.id}, {"name", m.name}, {"free", m.is_free}, {"context", m.context}, {"output", m.output},
+                  {"vision", m.vision}, {"costInput", m.cost_input}, {"costOutput", m.cost_output}};
+    if (m.api) entry["api"] = std::string(to_string(*m.api));
+    cache.push_back(entry);
+  }
   std::error_code ec;
   fs::create_directories(cache_file(p.id).parent_path(), ec);
   std::ofstream(cache_file(p.id)) << cache.dump(2);

@@ -13,7 +13,7 @@ browser; `shaman-desktop` embeds it in a native window.
 |---|---|---|
 | GET | `/health` | `{"version"}` |
 | GET | `/info` | `{"version", "project", "default_model"}` |
-| GET | `/models`, `/agents`, `/commands`, `/config` | models include `context`, `free`, `vision` |
+| GET | `/models`, `/agents`, `/commands`, `/config` | models include `context`, `free`, `vision`; `/config` is secret-redacted |
 | GET / POST | `/session` | list / create (`{"agent"?, "model"?}`) |
 | GET / DELETE | `/session/:id` | |
 | GET | `/session/:id/message` | full message log |

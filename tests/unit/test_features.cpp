@@ -15,6 +15,7 @@
 #include "shaman/session/system_prompt.hpp"
 #include "shaman/tool/builtin/patch.hpp"
 #include "shaman/tui/markdown.hpp"
+#include "shaman/update/update.hpp"
 #include "test.hpp"
 
 using namespace shaman;
@@ -138,6 +139,18 @@ TEST(archive_roundtrip) {
   std::vector<llm::Message> secret{llm::Message::user("sk-proj-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")};
   auto md_s = session::export_markdown(info, secret, true);
   CHECK(md_s.find("REDACTED") != std::string::npos);
+}
+
+TEST(update_checksum_helpers) {
+  CHECK_EQ(update::sha256_hex("abc"), std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+  CHECK_EQ(update::sha256_hex(""), std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+  auto sums = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  shaman-linux-x64\n"
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 *shaman-linux-arm64\n";
+  CHECK_EQ(update::checksum_for_asset(sums, "shaman-linux-x64"),
+           std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+  CHECK_EQ(update::checksum_for_asset(sums, "shaman-linux-arm64"),
+           std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+  CHECK(update::checksum_for_asset(sums, "missing").empty());
 }
 
 TEST(context_provider_format) {

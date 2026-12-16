@@ -18,7 +18,14 @@
 #include <mach-o/dyld.h>
 #elif defined(_WIN32)
 #include <windows.h>
+#include <bcrypt.h>
+#else
+#include <openssl/sha.h>
 #endif
+
+#include <algorithm>
+#include <cctype>
+#include <sstream>
 
 namespace shaman::update {
 namespace fs = std::filesystem;
@@ -42,6 +49,46 @@ std::string asset_name() {
          + ".exe"
 #endif
       ;
+}
+
+std::string sha256_hex(std::string_view data) {
+  unsigned char digest[32];
+#ifdef _WIN32
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
+  BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0);
+  BCryptHashData(hash, reinterpret_cast<PUCHAR>(data.data()), ULONG(data.size()), 0);
+  BCryptFinishHash(hash, digest, sizeof digest, 0);
+  BCryptDestroyHash(hash);
+  BCryptCloseAlgorithmProvider(alg, 0);
+#else
+  SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest);
+#endif
+  static constexpr char hex[] = "0123456789abcdef";
+  std::string out;
+  for (unsigned char b : digest) out += hex[b >> 4], out += hex[b & 15];
+  return out;
+}
+
+std::string checksum_for_asset(std::string_view sums, std::string_view asset) {
+  std::istringstream in{std::string(sums)};
+  std::string line;
+  while (std::getline(in, line)) {
+    std::istringstream fields(line);
+    std::string hash, name;
+    if (!(fields >> hash >> name)) continue;
+    if (!name.empty() && name.front() == '*') name.erase(name.begin());
+    if (name == asset) {
+      std::transform(hash.begin(), hash.end(), hash.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+      return hash;
+    }
+  }
+  return "";
+}
+
+static bool valid_sha256(std::string_view s) {
+  return s.size() == 64 && std::ranges::all_of(s, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)); });
 }
 
 static int compare_versions(const std::string& a, const std::string& b) {
@@ -113,10 +160,26 @@ int upgrade(const std::string& version, bool check_only) {
   if (version.empty() && compare_versions(tag, kVersion) <= 0) return std::cout << "shaman " << kVersion << " is up to date\n", 0;
   if (check_only) return std::cout << "shaman " << tag << " is available (you have " << kVersion << "). Run `shaman upgrade`.\n", 0;
 
-  std::string url;
-  for (auto& a : rel.value("assets", Json::array()))
-    if (a.value("name", "") == asset_name()) url = a.value("browser_download_url", "");
+  std::string url, digest, sums_url;
+  for (auto& a : rel.value("assets", Json::array())) {
+    auto aname = a.value("name", "");
+    if (aname == asset_name()) {
+      url = a.value("browser_download_url", "");
+      digest = a.value("digest", "");
+    } else if (aname == "SHA256SUMS") {
+      sums_url = a.value("browser_download_url", "");
+    }
+  }
   if (url.empty()) return std::cerr << "upgrade: release " << tag << " has no " << asset_name() << "\n", 1;
+  std::string expected;
+  if (!digest.empty()) {
+    auto value = digest.starts_with("sha256:") ? digest.substr(7) : digest;
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    if (!valid_sha256(value)) return std::cerr << "upgrade: malformed digest for " << asset_name() << "\n", 1;
+    expected = value;
+  }
+  const char* allow_env = std::getenv("SHAMAN_ALLOW_UNVERIFIED_UPDATE");
+  bool allow_unverified = allow_env && *allow_env && std::string(allow_env) != "0";
 
   auto self = paths::executable();  // portable installs keep shaman.ini and data/ beside it, untouched
   if (self.empty()) return std::cerr << "upgrade: cannot locate the running binary\n", 1;
@@ -125,6 +188,19 @@ int upgrade(const std::string& version, bool check_only) {
   std::cout << "Downloading " << tag << "...\n";
   auto dl = http::send({.url = url, .timeout_s = 600});
   if (!dl || dl->status != 200 || dl->body.size() < 100'000) return std::cerr << "upgrade: download failed\n", 1;
+  if (expected.empty() && !sums_url.empty()) {
+    if (auto sums = http::send({.url = sums_url, .timeout_s = 30}); sums && sums->status == 200)
+      expected = checksum_for_asset(sums->body, asset_name());
+  }
+  auto actual = sha256_hex(dl->body);
+  if (!expected.empty()) {
+    if (actual != expected) return std::cerr << "upgrade: checksum mismatch for " << asset_name() << " (expected " << expected << ", got " << actual << ")\n", 1;
+    std::cout << "verified sha256 " << actual.substr(0, 12) << "...\n";
+  } else if (allow_unverified) {
+    std::cout << "warning: no checksum available; continuing unverified because SHAMAN_ALLOW_UNVERIFIED_UPDATE is set\n";
+  } else {
+    return std::cerr << "upgrade: release has no checksum for " << asset_name() << "; refusing unverified update (set SHAMAN_ALLOW_UNVERIFIED_UPDATE=1 to override)\n", 1;
+  }
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << dl->body;

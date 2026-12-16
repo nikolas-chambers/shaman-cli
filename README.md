@@ -35,6 +35,10 @@ shaman web                           # browser UI
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nikolas-chambers/shaman-cli/main/scripts/install.sh | sh   # Linux, macOS, Termux
 ```
+
+Installers and `shaman upgrade` verify the downloaded binary against the release `SHA256SUMS` (or asset digest)
+before replacing anything; set `SHAMAN_ALLOW_UNVERIFIED=1` for the installer or `SHAMAN_ALLOW_UNVERIFIED_UPDATE=1`
+for the updater only if you understand the risk.
 ```powershell
 irm https://raw.githubusercontent.com/nikolas-chambers/shaman-cli/main/scripts/install.ps1 | iex        # Windows
 ```

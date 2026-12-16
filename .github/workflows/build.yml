@@ -144,6 +144,12 @@ jobs:
           path: stage
           merge-multiple: true
 
+      - name: Generate checksums
+        run: |
+          cd stage
+          sha256sum shaman-* > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:

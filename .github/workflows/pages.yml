@@ -1,0 +1,55 @@
+name: Publish site
+
+# GitHub Pages serves the gh-pages branch. This workflow regenerates the
+# static site from docs/ + packs READMEs and publishes it to gh-pages
+# whenever the sources change, so the live site never goes stale.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'docs/**'
+      - 'tools/site.py'
+      - 'packs/README.md'
+      - 'packs/meko/README.md'
+      - 'packs/browser/README.md'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: gh-pages
+      - name: Regenerate site
+        run: python3 src/tools/site.py --src src --out publish
+      - name: Sync to gh-pages branch
+        working-directory: gh-pages
+        env:
+          GIT_AUTHOR_NAME: nikolas-chambers
+          GIT_AUTHOR_EMAIL: nikolas-chambers@users.noreply.github.com
+          GIT_COMMITTER_NAME: nikolas-chambers
+          GIT_COMMITTER_EMAIL: nikolas-chambers@users.noreply.github.com
+        run: |
+          rsync -a --delete --exclude .git ../publish/ ./
+          git add -A
+          if git diff --cached --quiet; then
+            echo "site unchanged"
+          else
+            git commit -m "Publish site"
+            git push
+          fi

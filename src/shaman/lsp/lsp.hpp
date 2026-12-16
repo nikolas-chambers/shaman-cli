@@ -50,6 +50,8 @@ class Client {
   std::map<std::string, int> versions_;                          // uri -> version
   std::map<std::string, std::vector<Diagnostic>> diagnostics_;   // uri -> latest
   std::map<std::string, bool> fresh_;                            // uri -> got diagnostics since last change
+  size_t length_ = 0;                                            // Content-Length of the message being read
+  bool in_body_ = false;  // headers consumed, body not yet: a timeout here must resume, not re-read headers
   bool warmed_ = false;                                          // first analysis can take several seconds
 };
 

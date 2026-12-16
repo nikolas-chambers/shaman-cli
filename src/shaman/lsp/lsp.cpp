@@ -95,22 +95,28 @@ void Client::notify(const std::string& method, const Json& params) {
 }
 
 Result<std::optional<Json>> Client::read_message(milliseconds wait) {
-  size_t length = 0;
-  while (true) {
+  // A timeout can land between header and body; length_/in_body_ carry over so the next call resumes
+  // the same message instead of reading its body as headers (which would desync the stream for good).
+  while (!in_body_) {
     auto line = child_.read_line(wait);
     if (!line) return std::unexpected(line.error());
     if (!*line) return std::optional<Json>{};
     auto l = str::trim(**line);
-    if (l.empty()) break;
+    if (l.empty()) {
+      in_body_ = true;
+      break;
+    }
     if (str::lower(l).starts_with("content-length:")) {
       auto parsed = str::parse_uint(l.substr(15));
       if (!parsed || *parsed > 64ull * 1024 * 1024) return fail("lsp " + spec_.id + ": bad content-length");
-      length = size_t(*parsed);
+      length_ = size_t(*parsed);
     }
   }
-  auto body = child_.read_exact(length, wait);
+  auto body = child_.read_exact(length_, wait);
   if (!body) return std::unexpected(body.error());
   if (!*body) return std::optional<Json>{};
+  in_body_ = false;
+  length_ = 0;
   log::debug(log::Cat::mcp, "lsp {} <- {}", spec_.id, body->value_or("").substr(0, 300));
   try {
     return std::optional<Json>(Json::parse(**body));
@@ -140,6 +146,8 @@ void Client::handle(const Json& msg) {
                     d.value("message", ""), d.value("source", "")});
     }
     auto u = p.value("uri", "");
+    // Results for an older edit can arrive after we sent a newer one: don't report them as current.
+    if (p.contains("version") && p["version"].is_number_integer() && p["version"].get<int>() < versions_[u]) return;
     diagnostics_[u] = std::move(ds);
     fresh_[u] = true;
   }

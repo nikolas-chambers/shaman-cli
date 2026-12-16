@@ -7,6 +7,8 @@
 #include "shaman/diff/diff.hpp"
 #include "shaman/github/github.hpp"
 #include "shaman/index/index.hpp"
+#include "shaman/lsp/lsp.hpp"
+#include "shaman/core/process.hpp"
 #include "shaman/mcp/oauth.hpp"
 #include "shaman/provider/anthropic.hpp"
 #include "shaman/session/archive.hpp"
@@ -281,4 +283,48 @@ TEST(symbol_index_scan) {
   auto cpp = names(index::scan("a.cpp", "namespace app {\nclass Widget : public Base {\nint Widget::size() const {\nif (x) {\nstatic void helper(int a) {\n"));
   CHECK_EQ(cpp, std::string("namespace:app@1 class:Widget@2 function:Widget::size@3 function:helper@5 "));
   CHECK(index::scan("notes.txt", "def x():").empty());
+}
+
+// A diagnostics wait that times out between a message's header and body must not desync the stream;
+// diagnostics published for an older version of the file are not reported as current.
+TEST(lsp_resumes_split_message) {
+  if (!process::which("python3")) return;
+  auto dir = fs::temp_directory_path() / ("shaman-lsp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  fs::create_directories(dir);
+  std::ofstream(dir / "slow_lsp.py") << R"PY(import json, sys, time
+n = 0
+def send(m, pause=0):
+    b = json.dumps(m).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b)); sys.stdout.buffer.flush()
+    time.sleep(pause); sys.stdout.buffer.write(b); sys.stdout.buffer.flush()
+while True:
+    h = {}
+    while True:
+        l = sys.stdin.buffer.readline()
+        if not l: sys.exit(0)
+        l = l.decode().strip()
+        if not l: break
+        k, v = l.split(":", 1); h[k.lower()] = v.strip()
+    m = json.loads(sys.stdin.buffer.read(int(h["content-length"])))
+    meth, p = m.get("method"), m.get("params") or {}
+    if meth == "initialize": send({"jsonrpc": "2.0", "id": m["id"], "result": {"capabilities": {}}})
+    elif meth in ("textDocument/didOpen", "textDocument/didChange"):
+        n += 1
+        td = p["textDocument"]
+        text = td.get("text") or p["contentChanges"][-1]["text"]
+        d = [{"range": {"start": {"line": 0, "character": 0}}, "severity": 1, "message": text.strip(), "source": "slow"}]
+        send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+              "params": {"uri": td["uri"], "version": td["version"], "diagnostics": d}}, 1.0 if n == 2 else 0)
+)PY";
+  auto c = lsp::Client::start({.id = "slow", .command = {"python3", (dir / "slow_lsp.py").string()}}, dir);
+  CHECK(c.has_value());
+  if (!c) return;
+  auto f = dir / "a.txt";
+  auto one = (*c)->diagnostics(f, "one\n", std::chrono::milliseconds(3000));
+  CHECK(one.size() == 1 && one[0].message == "one");
+  (*c)->diagnostics(f, "two\n", std::chrono::milliseconds(200));  // times out mid-message
+  auto three = (*c)->diagnostics(f, "three\n", std::chrono::milliseconds(3000));
+  CHECK(three.size() == 1 && three[0].message == "three");
+  c->reset();
+  fs::remove_all(dir);
 }

@@ -20,6 +20,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo dpkg --add-architecture arm64
+          printf 'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-backports main restricted universe multiverse\n' | sudo tee /etc/apt/sources.list.d/arm64-ports.list
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build zip libcurl4-openssl-dev libssl-dev nlohmann-json3-dev libwebkit2gtk-4.1-dev g++-aarch64-linux-gnu libcurl4-openssl-dev:arm64 libssl-dev:arm64
 
@@ -66,7 +67,7 @@ jobs:
 
       - name: Install dependencies (vcpkg)
         shell: pwsh
-        run: vcpkg install libcurl:x64-windows nlohmann-json:x64-windows
+        run: vcpkg install curl:x64-windows nlohmann-json:x64-windows
 
       - name: Configure
         shell: pwsh

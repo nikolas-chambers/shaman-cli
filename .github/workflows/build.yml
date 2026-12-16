@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo dpkg --add-architecture arm64
           printf 'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-backports main restricted universe multiverse\n' | sudo tee /etc/apt/sources.list.d/arm64-ports.list
-          sudo apt-get update
+          sudo apt-get update || true  # runner's amd64-only sources 404 for arm64; ports indices above are what matters
           sudo apt-get install -y cmake ninja-build zip libcurl4-openssl-dev libssl-dev nlohmann-json3-dev libwebkit2gtk-4.1-dev g++-aarch64-linux-gnu libcurl4-openssl-dev:arm64 libssl-dev:arm64
 
       # Cross-build linux-arm64 first: scripts/package.sh bundles
@@ -85,7 +85,8 @@ jobs:
           New-Item -ItemType Directory -Force "releases/$name" | Out-Null
           Copy-Item "build-win/Release/shaman.exe" "releases/$name/"
           Copy-Item shaman.ini.example, README.md, LICENSE "releases/$name/"
-          Compress-Archive -Path "releases/$name" -DestinationPath "releases/$name.zip"
+          Compress-Archive -Path "releases/$name" -DestinationPath "$env:RUNNER_TEMP/$name.zip" -Force
+          Move-Item "$env:RUNNER_TEMP/$name.zip" "releases/$name.zip"
           Copy-Item "build-win/Release/shaman.exe" "releases/shaman-windows-x64.exe"
           Get-ChildItem releases | Select-Object Name, Length
 

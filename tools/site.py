@@ -279,7 +279,7 @@ def page(title, body, current):
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         "<title>%s - shaman</title>\n"
-        '<link rel="stylesheet" href="style.css">\n'
+        '<link rel="stylesheet" href="style.css?v=20261216">\n'
         "</head>\n<body>\n%s\n<main>\n%s\n"
         '<footer>shaman %s &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>\n'
         "</main>\n</body>\n</html>\n"

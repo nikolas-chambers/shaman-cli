@@ -58,7 +58,7 @@ std::string sha256_hex(std::string_view data) {
   BCRYPT_HASH_HANDLE hash = nullptr;
   BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
   BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0);
-  BCryptHashData(hash, reinterpret_cast<PUCHAR>(data.data()), ULONG(data.size()), 0);
+  BCryptHashData(hash, reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())), static_cast<ULONG>(data.size()));
   BCryptFinishHash(hash, digest, sizeof digest, 0);
   BCryptDestroyHash(hash);
   BCryptCloseAlgorithmProvider(alg, 0);

@@ -267,16 +267,17 @@ def convert(text):
 
 
 def page(title, body, current):
+    prefix = "../" * current.count("/")  # subdir pages (packs/*.html) link up a level
     nav = ['<nav><div class="brand">shaman</div><div class="tag">a coding agent for your terminal</div>']
     for href, label in (("index.html", "Homepage"), ("docs.html", "Docs")):
         cls = "top on" if href == current else "top"
-        nav.append('<a class="%s" href="%s">%s</a>' % (cls, href, html.escape(label)))
+        nav.append('<a class="%s" href="%s%s">%s</a>' % (cls, prefix, href, html.escape(label)))
     nav.append('<div class="navlabel">Reference</div>')
     for href, _, label in DOCS:
         cls = " class=\"on\"" if href == current else ""
-        nav.append('<a href="%s"%s>%s</a>' % (href, cls, html.escape(label)))
+        nav.append('<a href="%s%s"%s>%s</a>' % (prefix, href, cls, html.escape(label)))
     nav.append("</nav>")
-    css_href = "../" * current.count("/") + "style.css?v=20261217"  # packs/*.html need ../style.css
+    css_href = prefix + "style.css?v=20261217"
     return (
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
@@ -329,7 +330,13 @@ def main():
             sys.exit("missing source: %s" % rel)
         target = out / href
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(page(label, convert(path.read_text(encoding="utf-8")), href), encoding="utf-8")
+        body = convert(path.read_text(encoding="utf-8"))
+        depth = href.count("/")
+        if depth:  # prefix in-content links so packs/*.html resolves them from the site root
+            pfx = "../" * depth
+            body = re.sub(r'href="(?!https?://|#|mailto:|\.\./)([^"]+?\.html(?:#[^"]*)?)"',
+                          lambda m: 'href="%s%s"' % (pfx, m.group(1)), body)
+        target.write_text(page(label, body, href), encoding="utf-8")
         print("wrote", out / href)
 
     (out / "style.css").write_text(STYLE.lstrip(), encoding="utf-8")

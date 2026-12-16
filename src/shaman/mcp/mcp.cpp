@@ -22,8 +22,12 @@ class StdioTransport final : public Transport {
 
   Result<Json> request(const Json& msg, std::chrono::milliseconds timeout) override {
     if (auto r = child_.write_line(msg.dump()); !r) return std::unexpected(r.error());
+    // One deadline for the whole request: notifications in between must not extend it forever.
+    auto deadline = std::chrono::steady_clock::now() + timeout;
     while (true) {
-      auto line = child_.read_line(timeout);
+      auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+      if (left.count() <= 0) return fail("mcp " + name_ + ": timed out waiting for " + msg.value("method", ""));
+      auto line = child_.read_line(left);
       if (!line) return std::unexpected(line.error());
       if (!*line) return fail("mcp " + name_ + ": timed out waiting for " + msg.value("method", ""));
       log::debug(log::Cat::mcp, "{} <- {}", name_, **line);

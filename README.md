@@ -35,7 +35,7 @@ shaman web                           # browser UI
 | macOS (Apple silicon) | release zip (CLI + `Shaman.app`); Intel Macs: build from source with Homebrew (no Intel CI asset yet) |
 | Windows 10/11 x64 | release zip (`shaman.exe` + `shaman-desktop.exe`, WebView2), or build with MSVC |
 | Android (Termux, aarch64) | release zip (`pkg install libcurl openssl`), or `bash scripts/termux-install.sh` |
-| Android app | coming soon |
+| Android app | [shaman-mobile](https://github.com/nikolas-chambers/shaman-mobile) (pre-alpha): drive `shaman serve` from your phone |
 | Any browser | `shaman web`, on the same machine or over your network with `--host` and `--token` |
 
 ## Install
@@ -71,7 +71,7 @@ all of them in CI.
 
 **Android:** in [Termux](https://termux.dev), clone the repo and run `bash scripts/termux-install.sh`. Everything
 works as on Linux, including `shaman web` for a browser UI on the phone; `pkg install termux-api` adds notifications,
-clipboard and links. The OS sandbox is not available there. A native Android chat app is coming soon.
+clipboard and links. The OS sandbox is not available there. The native app, [shaman-mobile](https://github.com/nikolas-chambers/shaman-mobile), is in pre-alpha.
 
 **Portable:** put `shaman.ini` (copy [`shaman.ini.example`](shaman.ini.example)) next to the binary, add a key, and
 shaman keeps everything in `config/`, `data/` and `cache/` beside it; nothing goes in your home directory. Without it,

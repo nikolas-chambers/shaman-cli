@@ -155,7 +155,7 @@ class Runner {
   std::map<std::string, CreditState> credits_;
   std::map<std::string, std::unique_ptr<permission::Gate>> gates_;
   std::set<std::filesystem::path> read_files_;
-  std::map<std::filesystem::path, std::filesystem::file_time_type> seen_;  // see tool::Context::seen
+  tool::Context::Seen seen_;  // file mtimes at last read/write (tool::Context::seen)
   std::map<std::string, llm::ToolSpec> full_specs_;  // withheld from requests when deferTools is on
   std::vector<tool::Todo> todos_;
   std::mutex loop_mu_;

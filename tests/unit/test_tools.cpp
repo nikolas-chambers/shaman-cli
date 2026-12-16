@@ -81,7 +81,7 @@ TEST(builtin_tools_roundtrip) {
   auto e = reg.find("edit")->run({{"filePath", "src/a.cpp"}, {"oldString", "return 0;"}, {"newString", "return 1;"}}, ctx);
   CHECK(!e.is_error);
   // write after our own edit is fine; after someone else changes the file it is refused
-  std::map<fs::path, fs::file_time_type> seen;
+  tool::Context::Seen seen;
   ctx.seen = &seen;
   CHECK(!reg.find("read")->run({{"filePath", "src/a.cpp"}}, ctx).is_error);
   CHECK(!reg.find("edit")->run({{"filePath", "src/a.cpp"}, {"oldString", "return 1;"}, {"newString", "return 2;"}}, ctx).is_error);

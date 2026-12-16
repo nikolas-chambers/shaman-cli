@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <set>
 #include <string>
@@ -60,18 +61,27 @@ struct Context {
   // Last field: positional initializers elsewhere fill the ones above.
   // Modification time when a tool last read or wrote each file: write refuses to clobber changes
   // made since (by the user, a formatter, another agent).
-  std::map<fs::path, fs::file_time_type>* seen = nullptr;
+  // Read tools run in parallel threads, so the map is locked.
+  struct Seen {
+    std::mutex mu;
+    std::map<fs::path, fs::file_time_type> times;
+  };
+  Seen* seen = nullptr;
   void mark_read(const fs::path& p) const {
     if (read_files) read_files->insert(p);
     std::error_code ec;
-    if (auto t = fs::last_write_time(p, ec); seen && !ec) (*seen)[p] = t;
+    auto t = fs::last_write_time(p, ec);
+    if (!seen || ec) return;
+    std::lock_guard lock(seen->mu);
+    seen->times[p] = t;
   }
   bool changed_since_read(const fs::path& p) const {
     if (!seen) return false;
-    auto it = seen->find(p);
     std::error_code ec;
     auto t = fs::last_write_time(p, ec);
-    return it != seen->end() && !ec && t != it->second;
+    std::lock_guard lock(seen->mu);
+    auto it = seen->times.find(p);
+    return it != seen->times.end() && !ec && t != it->second;
   }
 
   bool permit(std::string permission, std::string subject, std::string title) const;

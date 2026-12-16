@@ -51,7 +51,7 @@ int cmd_debug(App& app, const Args& args) {
     auto* a = app.agents->find(pos.size() > 2 ? pos[2] : app.config.default_agent);
     if (!a) return std::cerr << "unknown agent\n", 1;
     auto m = app.providers->default_model();
-    std::cout << session::system_prompt(*a, app.config, app.root, m ? m->ref() : "?") << "\n";
+    std::cout << session::system_prompt(*a, app.config, app.root, m ? m->ref() : "?", app.cwd) << "\n";
   } else if (what == "permission") {
     auto rules = permission::Rules::defaults();
     rules.push(permission::Rules::from_json(app.config.permission));

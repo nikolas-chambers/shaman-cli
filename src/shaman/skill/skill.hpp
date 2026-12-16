@@ -15,7 +15,9 @@ namespace shaman::skill {
 // Sources, later overriding earlier:
 //   built-in skills compiled into shaman (skills/ in the source tree), unpacked
 //     to $XDG_CACHE_HOME/shaman/skills/<content-hash>/ so their scripts can run
+//   ~/.agents/skills/** and ~/.claude/skills/** (cross-tool standards)
 //   $XDG_CONFIG_HOME/shaman/skills/**/SKILL.md
+//   <project>/.agents/skills/** and <project>/.claude/skills/**
 //   <project>/.shaman/skills/**/SKILL.md
 // Folders are searched up to 4 levels deep, so skills can be grouped.
 struct Skill {

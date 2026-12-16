@@ -1,3 +1,6 @@
+#include <chrono>
+#include <fstream>
+
 #include "shaman/command/command.hpp"
 #include "shaman/config/config.hpp"
 #include "shaman/core/strings.hpp"
@@ -9,6 +12,7 @@
 #include "shaman/session/archive.hpp"
 #include "shaman/session/context_provider.hpp"
 #include "shaman/session/runner.hpp"
+#include "shaman/session/system_prompt.hpp"
 #include "shaman/tool/builtin/patch.hpp"
 #include "shaman/tui/markdown.hpp"
 #include "test.hpp"
@@ -102,6 +106,23 @@ TEST(github_trigger) {
   CHECK_EQ(github::extract_prompt("no trigger here", "/shaman"), std::string(""));
   CHECK_EQ(github::extract_prompt("x/shaman nope", "/shaman"), std::string(""));
   CHECK(github::branch_name("issue", 7, "ses_0123456789abcdef").starts_with("shaman/issue7-"));
+}
+
+TEST(nested_instructions) {
+  auto root = std::filesystem::temp_directory_path() /
+              ("shaman-nested-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(root / "sub");
+  {
+    std::ofstream(root / "AGENTS.md") << "ROOT-RULES-42\n";
+    std::ofstream(root / "sub" / "AGENTS.md") << "NESTED-RULES-42\n";
+  }
+  agent::Agent agent;
+  Config cfg;
+  auto out = session::system_prompt(agent, cfg, root, "test/model", root / "sub");
+  CHECK(out.find("ROOT-RULES-42") != std::string::npos);
+  CHECK(out.find("NESTED-RULES-42") != std::string::npos);
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
 }
 
 TEST(archive_roundtrip) {

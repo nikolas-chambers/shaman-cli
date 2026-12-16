@@ -1,6 +1,7 @@
 #include "shaman/session/system_prompt.hpp"
 
 #include <fstream>
+#include <set>
 #include <sstream>
 
 #include "shaman/agent/prompts.hpp"
@@ -21,7 +22,7 @@ static std::string platform() {
 }
 
 std::string system_prompt(const agent::Agent& agent, const Config& config, const fs::path& root,
-                          const std::string& model_ref) {
+                          const std::string& model_ref, const fs::path& cwd) {
   std::string out;
   (void)model_ref;  // intentionally excluded from the cached prefix
   if (agent.mode != agent::Mode::subagent) out += agent::prompts::base;
@@ -34,16 +35,40 @@ std::string system_prompt(const agent::Agent& agent, const Config& config, const
          "\nplatform: " + platform() + "\n</env>";
 
   std::vector<fs::path> files;
-  for (auto name : {"SHAMAN.md", "AGENTS.md"})
-    if (fs::is_regular_file(root / name, ec)) {
-      files.push_back(root / name);
-      break;  // first match wins
+  std::set<std::string> seen_files;
+  auto add_file = [&](const fs::path& p) {
+    auto key = p.lexically_normal().generic_string();
+    if (seen_files.insert(key).second) files.push_back(p);
+  };
+  auto add_dir_instructions = [&](const fs::path& dir) {
+    for (auto name : {"SHAMAN.md", "AGENTS.md"}) {
+      auto p = dir / name;
+      if (fs::is_regular_file(p, ec)) {
+        add_file(p);
+        break;  // first match wins in this directory
+      }
     }
-  if (fs::is_regular_file(paths::config_dir() / "AGENTS.md", ec)) files.push_back(paths::config_dir() / "AGENTS.md");
-  for (auto& extra : config.instructions) files.push_back(paths::resolve(root, extra));
+  };
+  std::vector<fs::path> chain;
+  auto start = fs::absolute(cwd.empty() ? root : cwd, ec);
+  if (ec || !paths::within(root, start)) {
+    chain.push_back(root);
+  } else {
+    auto rel = start.lexically_relative(root);
+    auto cur = root;
+    chain.push_back(cur);
+    for (auto& part : rel) {
+      if (part.empty() || part == ".") continue;
+      cur /= part;
+      chain.push_back(cur);
+    }
+  }
+  for (auto& dir : chain) add_dir_instructions(dir);
+  if (fs::is_regular_file(paths::config_dir() / "AGENTS.md", ec)) add_file(paths::config_dir() / "AGENTS.md");
+  for (auto& extra : config.instructions) add_file(paths::resolve(root, extra));
 
   // Project memory written by the memory tool.
-  if (fs::is_regular_file(root / ".shaman" / "MEMORY.md", ec)) files.push_back(root / ".shaman" / "MEMORY.md");
+  if (fs::is_regular_file(root / ".shaman" / "MEMORY.md", ec)) add_file(root / ".shaman" / "MEMORY.md");
 
   for (auto& f : files) {
     std::ifstream in(f);

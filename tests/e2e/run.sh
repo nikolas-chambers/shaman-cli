@@ -23,6 +23,7 @@ trap cleanup EXIT
 
 export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache"
 export SHAMAN_HOME="$tmp/home"
+export HOME="$tmp/home"  # isolate ~/.agents and ~/.claude skill discovery from the host user
 export SHAMAN_NO_UPDATE_CHECK=1  # no background calls to GitHub (one check below uses the mock)  # portable root: never pick up a shaman.ini next to the dev binary
 export NO_PROXY="127.0.0.1,localhost" no_proxy="127.0.0.1,localhost"
 unset SHAMAN_MODEL SHAMAN_CONFIG SHAMAN_CONFIG_CONTENT OPENCODE_API_KEY
@@ -106,10 +107,17 @@ printf -- '---\ndescription: two args\n---\nreport $1 and $2\n' > .shaman/comman
 check "command positional args" "report alpha and beta"  "$shaman" run --command args alpha beta gamma
 printf -- '---\ndescription: append args\n---\nsay nothing\n' > .shaman/commands/append.md
 check "command fallback args" "tail text"                 "$shaman" run --command append tail text
+mkdir -p .agents/skills/std-skill .claude/skills/claude-skill
+printf -- '---\nname: std-skill\ndescription: standard skill\n---\nStd body.\n' > .agents/skills/std-skill/SKILL.md
+printf -- '---\nname: claude-skill\ndescription: claude skill\n---\nClaude body.\n' > .claude/skills/claude-skill/SKILL.md
 check "skills discovered"    "demo skill"                 "$shaman" debug skills
+check "standard skills discovered" "std-skill"           "$shaman" debug skills
+check "claude skills discovered" "claude-skill"          "$shaman" debug skills
 check "built-in skills"      "pdf  (built-in)"            "$shaman" debug skills
 check "built-in skill loads" "pdf_tool.py"                "$shaman" run 'call skill {"name":"pdf"}'
-check "no .claude reading"   "0"                          bash -c "mkdir -p .claude/skills/x && printf -- '---\nname: claudeonly\ndescription: d\n---\nb\n' > .claude/skills/x/SKILL.md && '$shaman' debug skills | grep -c claudeonly"
+mkdir -p subdocs
+printf 'NESTED-AGENTS-42\n' > subdocs/AGENTS.md
+check "nested agents prompt" "NESTED-AGENTS-42"           bash -c "cd subdocs && '$shaman' debug prompt"
 check "skill tool"           "Demo skill body"            "$shaman" run 'call skill {"name":"demo"}'
 check "apply_patch tool"     "A added.txt"                "$shaman" run --yolo 'call apply_patch {"patchText":"*** Begin Patch\n*** Add File: added.txt\n+hello patch\n*** End Patch"}'
 check "websearch tool"       "https://example.com/docs"   env SHAMAN_SEARCH_URL="$url/search" "$shaman" run 'call websearch {"query":"example"}'

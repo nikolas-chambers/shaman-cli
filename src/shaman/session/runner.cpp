@@ -521,7 +521,7 @@ Result<Runner::ContextReport> Runner::context_report(const Info& session, const 
   r.model = model->ref();
   auto ctx_cfg = ContextSettings::resolve(s_.config->raw.value("context", Json::object()), model->model.context_options);
   r.window = ctx_cfg.limit > 0 ? std::min(ctx_cfg.limit, model->model.context) : model->model.context;
-  r.system = int64_t(system_prompt(*agent, *s_.config, s_.root, model->ref()).size() / 4);
+  r.system = int64_t(system_prompt(*agent, *s_.config, s_.root, model->ref(), s_.cwd).size() / 4);
   for (auto* t : s_.tools->all())
     if (agent->tool_enabled(t->name()) && model_allows_tool(model->model.tools, t->name())) {
       auto spec = t->spec();
@@ -622,7 +622,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   req.cache_key = session.id;
   // System prompt and tools come from the agent; plan_exit can hand the turn over to another agent.
   auto configure = [&] {
-    req.system = system_prompt(*agent, *s_.config, s_.root, model->ref());
+    req.system = system_prompt(*agent, *s_.config, s_.root, model->ref(), s_.cwd);
     if (!session.goal.empty())
       req.system += "\n\nCurrent goal (set by the user with /goal): " + session.goal +
                     "\nKeep working until it is fully achieved and verified (build, tests, running it). When it is, end your "

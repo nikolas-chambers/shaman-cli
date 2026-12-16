@@ -59,6 +59,7 @@ struct Services {
   const hooks::Hooks* hooks = nullptr;  // optional: user shell hooks (config "hooks")
   usage::Tracker* usage = nullptr;      // optional: per-model rate/token budgets
   const std::vector<std::shared_ptr<mcp::Client>>* mcp_clients = nullptr;  // optional: shared-memory MCP providers
+  std::filesystem::path cwd;  // session working directory (nested instruction discovery)
 };
 
 // How much of the context window to use, from config "context" and the model's own "context" options:

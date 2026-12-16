@@ -1,5 +1,6 @@
 #include "shaman/skill/skill.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -79,7 +80,16 @@ const std::vector<Skill>& discover(const fs::path& root) {
     auto s = parse(ss.str(), e.path(), "built-in");
     found[s.name] = std::move(s);
   }
+  auto home = [] {
+    if (const char* h = std::getenv("HOME"); h && *h) return fs::path(h);
+    if (const char* h = std::getenv("USERPROFILE"); h && *h) return fs::path(h);
+    return fs::path(".");
+  }();
+  scan(home / ".agents" / "skills", 0, found);
+  scan(home / ".claude" / "skills", 0, found);
   scan(paths::config_dir() / "skills", 0, found);
+  scan(root / ".agents" / "skills", 0, found);
+  scan(root / ".claude" / "skills", 0, found);
   scan(root / ".shaman" / "skills", 0, found);
 
   std::vector<Skill> out;

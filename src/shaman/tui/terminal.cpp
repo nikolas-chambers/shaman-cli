@@ -151,7 +151,8 @@ Key Terminal::parse() {
                                {"\x1b[1~", KeyType::home}, {"\x1b[4~", KeyType::end},  {"\x1b[3~", KeyType::del},
                                {"\x1b[5~", KeyType::pgup}, {"\x1b[6~", KeyType::pgdn}, {"\x1b[Z", KeyType::shift_tab},
                                {"\x1b[1;5H", KeyType::ctrl_home}, {"\x1b[1;5F", KeyType::ctrl_end},
-                               {"\x1b[5;5~", KeyType::ctrl_home}, {"\x1b[6;5~", KeyType::ctrl_end}};
+                               {"\x1b[5;5~", KeyType::ctrl_home}, {"\x1b[6;5~", KeyType::ctrl_end},
+                               {"\x1bOQ", KeyType::f2}, {"\x1b[12~", KeyType::f2}};
     for (auto& s : seqs)
       if (pending_.starts_with(s.s)) {
         take(std::strlen(s.s));

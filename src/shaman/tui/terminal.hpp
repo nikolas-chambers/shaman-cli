@@ -11,7 +11,7 @@ struct Size {
 };
 
 enum class KeyType { none, ch, enter, backspace, del, tab, shift_tab, esc, up, down, left, right, home, end, pgup, pgdn,
-                     ctrl, paste, resize, eof, wheel_up, wheel_down, mouse_drag, ctrl_home, ctrl_end };
+                     ctrl, paste, resize, eof, wheel_up, wheel_down, mouse_drag, ctrl_home, ctrl_end, f2 };
 
 struct Key {
   KeyType type = KeyType::none;

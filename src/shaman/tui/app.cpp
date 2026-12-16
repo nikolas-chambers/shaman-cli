@@ -392,7 +392,7 @@ class Ui {
     if (cmd == "agents") return pick_agent(), true;
     if (cmd == "model") {
       auto m = app_.providers->resolve(arg);
-      if (m) model_ = m->ref(), shown_model_ = model_;
+      if (m) model_ = m->ref(), shown_model_ = model_, note_model(model_);
       add_block({m ? Block::notice : Block::error, m ? "model: " + m->ref() : m.error().message});
       return true;
     }
@@ -586,7 +586,7 @@ class Ui {
     add_block({Block::notice,
                "Enter send · Alt/Ctrl-J newline · Tab complete or switch agent · Shift-Tab mode (accept edits, plan)\n"
                "Up/Down history or command menu · Tab accept menu · PgUp/PgDn scroll · Ctrl-Home/End top/bottom · wheel or finger drag scrolls output · "
-               "Esc stop turn · Ctrl-P palette · Ctrl-E external editor · Ctrl-O tool details · Ctrl-V paste image · Ctrl-C/D quit\n"
+               "Esc stop turn · Ctrl-P palette · Ctrl-L models · F2 recent model · Ctrl-E external editor · Ctrl-O tool details · Ctrl-V paste image · Ctrl-C/D quit\n"
                "!cmd runs a shell command (its output goes with your next message) · # note saves to project memory\n"
                "/new /sessions /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /redo /revert /fork /compact\n"
                "/export [md|json|html] /share\n"
@@ -599,6 +599,24 @@ class Ui {
     picker_items_ = std::move(items);
     picker_filter_.clear();
     picker_sel_ = 0;
+  }
+
+  void note_model(const std::string& ref) {
+    if (ref.empty()) return;
+    std::erase(recent_models_, ref);
+    recent_models_.insert(recent_models_.begin(), ref);
+    if (recent_models_.size() > 8) recent_models_.resize(8);
+  }
+
+  void cycle_recent_model() {
+    if (recent_models_.size() < 2) return pick_model();
+    auto cur = !shown_model_.empty() ? shown_model_ : model_;
+    size_t idx = 0;
+    for (size_t i = 0; i < recent_models_.size(); ++i)
+      if (recent_models_[i] == cur) { idx = i; break; }
+    auto next = recent_models_[(idx + 1) % recent_models_.size()];
+    model_ = shown_model_ = next;
+    add_block({Block::notice, "model: " + next});
   }
 
   void pick_session() {
@@ -618,7 +636,7 @@ class Ui {
       if (!app_.providers->usable(p)) continue;
       for (auto& m : app_.providers->visible_models(p)) {
         auto ref = p.id + "/" + m.id;
-        items.push_back({ref, m.name + (m.free() ? " · free" : ""), [this, ref] { model_ = shown_model_ = ref; }});
+        items.push_back({ref, m.name + (m.free() ? " · free" : ""), [this, ref] { model_ = shown_model_ = ref; note_model(ref); }});
       }
     }
     open_picker("Models", std::move(items));
@@ -645,6 +663,7 @@ class Ui {
         {"Export as Markdown", "/export", [this] { session_action("export", ""); }},
         {"Share as HTML page", "/share", [this] { session_action("share", ""); }},
         {"Toggle tool details", "Ctrl-O", [this] { details_ = !details_; }},
+        {"Clear screen", "", [this] { term_.write("\x1b[2J\x1b[H"); }},
         {"Help", "/help", [this] { help(); }},
         {"Quit", "Ctrl-C", [this] { quit_ = true; }},
     };
@@ -700,7 +719,7 @@ class Ui {
         if (!app_.providers->usable(p)) continue;
         for (auto& m : app_.providers->visible_models(p)) {
           auto ref = p.id + "/" + m.id;
-          out.push_back({ref, m.name + (m.free() ? " · free" : ""), [this, ref] { model_ = shown_model_ = ref; }, false});
+          out.push_back({ref, m.name + (m.free() ? " · free" : ""), [this, ref] { model_ = shown_model_ = ref; note_model(ref); }, false});
         }
       }
     } else if (cmd == "agents") {
@@ -952,6 +971,7 @@ class Ui {
       case KeyType::pgdn: scroll_ = std::max(0, scroll_ - std::max(1, term_.size().rows / 2)); break;
       case KeyType::ctrl_home: scroll_ = 1'000'000; break;
       case KeyType::ctrl_end: scroll_ = 0; break;
+      case KeyType::f2: cycle_recent_model(); break;
       case KeyType::tab: complete(); break;
       case KeyType::shift_tab: cycle_mode(); break;
       case KeyType::esc:
@@ -990,7 +1010,7 @@ class Ui {
           case 'p': palette(); break;
           case 'v': paste_image(); break;
           case 'o': details_ = !details_; break;
-          case 'l': term_.write("\x1b[2J"); break;
+          case 'l': pick_model(); break;
           case 'n': new_session(); break;
           default: break;
         }
@@ -1277,6 +1297,7 @@ class Ui {
   session::Info session_;
   std::vector<command::Command> commands_;
   std::string model_, shown_model_;
+  std::vector<std::string> recent_models_;
   std::string prev_agent_;  // to return to when leaving plan mode
   std::string shell_context_;  // output of !commands, sent with the next message
   bool mouse_ = false;

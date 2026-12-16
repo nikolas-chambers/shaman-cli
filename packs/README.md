@@ -18,6 +18,7 @@ shaman stays one native binary, and each pack is either
 | [Meko](meko/README.md) | `shaman mcp add meko --write` | Shared governed memory across agents | Opt-in `memoryProviders`; local memory stays available offline |
 | Context7 | `shaman mcp add context7 --write` | Current, version-specific library docs | Remote MCP; optional API-key env var via `--api-key-env` |
 | GitHub | `shaman mcp add github --write` / `--read-only` | Repos, issues, PRs, Actions, security alerts | Prefer scoped/read-only toolsets for review work |
+| Browser evidence | See [browser](browser/README.md); presets: `shaman mcp add playwright --write`, `shaman mcp add chrome-devtools --write` | Playwright checks/screenshots + live Chrome debugging | CLI/skill loop first for token efficiency; MCP for stateful sessions/perf |
 | Playwright | `shaman mcp add playwright --write` | Browser automation/E2E via accessibility snapshots | Local `npx` package; for high-throughput coding, the Playwright CLI + the built-in `webapp-testing` skill can use fewer tokens |
 | Chrome DevTools | `shaman mcp add chrome-devtools --write` | Live Chrome console/network/performance/heap debugging | Local `npx` package; keep signed-in/sensitive profiles out of it |
 | Sentry | `shaman mcp add sentry --write` | Production errors, traces, logs | Scope tokens to one org/project; default header is `Bearer {env:SENTRY_AUTH_TOKEN}` |

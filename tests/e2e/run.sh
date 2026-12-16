@@ -189,6 +189,9 @@ check "mcp resource read"    "tool said: the resource says 42" "$shaman" run --y
 check "meko shared memory"   "MEKO_SHARED_FACT"           env MOCK_MEKO_STATE="$tmp/meko-state.jsonl" SHAMAN_CONFIG_CONTENT='{"mcp":{"meko":{"command":["python3","'"$repo"'/tests/mock/mock_mcp.py","--meko"]}},"memoryProviders":[{"server":"meko"}]}' "$shaman" run --yolo "what did we decide about deployment?"
 check "meko conversation capture" "conversation_add_message" bash -c "grep -q conversation_add_message '$tmp/meko-state.jsonl' && echo conversation_add_message"
 check "meko memory search tool" "shared-memory" env SHAMAN_CONFIG_CONTENT='{"mcp":{"meko":{"command":["python3","'"$repo"'/tests/mock/mock_mcp.py","--meko"]}},"memoryProviders":[{"server":"meko"}]}' "$shaman" run --yolo 'call memory {"action":"search","text":"deployment"}'
+check "mcp preset context7"  "mcp.context7.com"          "$shaman" mcp add context7
+check "mcp preset github"    "mcp/readonly"              "$shaman" mcp add github --read-only
+check "mcp preset playwright" "@playwright/mcp@latest"   "$shaman" mcp add playwright
 unset SHAMAN_CONFIG_CONTENT
 
 start_mcp() {  # start_mcp <name> [flags] -> sets $mcp_url

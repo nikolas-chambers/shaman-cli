@@ -327,11 +327,36 @@ int cmd_mcp(App& app, const Args& args) {
   if (sub == "add" || sub == "setup") {
     if (pos.size() < 3) return std::cerr << "usage: shaman mcp add <name> [url] [--write] [--datapack ID]\n", 2;
     std::string name = pos[2];
+    if (name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+      return std::cerr << "invalid MCP server name: " << name << "\n", 2;
     std::string url = args.get("url").value_or(pos.size() > 3 ? pos[3] : "");
     bool meko = name == "meko";
-    if (url.empty() && meko) url = "https://mcp.mekodata.ai/mcp";
-    if (url.empty()) return std::cerr << "usage: shaman mcp add <name> <url> [--write]\n", 2;
-    Json server = {{"url", url}};
+    Json server;
+    if (!url.empty()) {
+      server = {{"url", url}};
+    } else if (meko) {
+      url = "https://mcp.mekodata.ai/mcp";
+      server = {{"url", url}};
+    } else if (name == "context7") {
+      server = {{"url", "https://mcp.context7.com/mcp"}};
+      if (args.get("api-key-env")) server["headers"] = {{"Authorization", "Bearer {env:" + *args.get("api-key-env") + "}"}};
+    } else if (name == "github") {
+      server = {{"url", args.has("read-only") ? "https://api.githubcopilot.com/mcp/readonly" : "https://api.githubcopilot.com/mcp/"}};
+    } else if (name == "sentry") {
+      auto env_name = args.get("api-key-env").value_or("SENTRY_AUTH_TOKEN");
+      server = {{"url", "https://mcp.sentry.dev/mcp"},
+                {"headers", {{"Authorization", "Bearer {env:" + env_name + "}"}}}};
+    } else if (name == "playwright") {
+      server = {{"command", Json::array({"npx", "-y", "@playwright/mcp@latest"})}, {"environment", Json::object()}};
+    } else if (name == "chrome-devtools") {
+      server = {{"command", Json::array({"npx", "-y", "chrome-devtools-mcp@latest"})}, {"environment", Json::object()}};
+    } else if (name == "dbhub") {
+      server = {{"command", Json::array({"npx", "-y", "@bytebase/dbhub@latest", "--transport", "http", "--port", "8080", "--dsn", "{env:DBHUB_DSN}"})},
+                {"environment", Json::object()}};
+    } else {
+      return std::cerr << "usage: shaman mcp add <preset>|<name> <url> [--write]\n"
+                          "presets: meko, context7, github [--read-only], sentry, playwright, chrome-devtools, dbhub\n", 2;
+    }
     Json snippet = {{"mcp", Json{{name, server}}}};
     Json provider;
     if (meko) {
@@ -451,10 +476,20 @@ int cmd_mcp(App& app, const Args& args) {
     Json expanded = snippet;
     substitute(expanded, paths::config_dir());
     McpServerConfig cfg;
-    cfg.type = "remote";
-    cfg.url = url;
-    if (expanded["mcp"][name].contains("headers"))
-      for (auto& [k, v] : expanded["mcp"][name]["headers"].items())
+    auto& served = expanded["mcp"][name];
+    if (served.contains("command") && served["command"].is_array()) {
+      cfg.type = "local";
+      for (auto& part : served["command"])
+        if (part.is_string()) cfg.command.push_back(part.get<std::string>());
+    } else {
+      cfg.type = "remote";
+      cfg.url = served.value("url", url);
+    }
+    if (served.contains("environment") && served["environment"].is_object())
+      for (auto& [k, v] : served["environment"].items())
+        if (v.is_string()) cfg.environment[k] = v.get<std::string>();
+    if (served.contains("headers"))
+      for (auto& [k, v] : served["headers"].items())
         if (v.is_string()) cfg.headers[k] = v.get<std::string>();
     auto client = mcp::Client::connect(name, cfg);
     if (!client) {

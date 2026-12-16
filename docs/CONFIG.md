@@ -96,7 +96,7 @@ Shared memory providers (`memoryProviders`) are opt-in. Run `shaman mcp add meko
 snippet, or `shaman mcp add meko --write` to merge it into your user config, back up any existing file, verify the
 endpoint, and pin the sole visible datapack (or use `--datapack <id-or-name>`; with several visible datapacks it
 prompts on a TTY or lists them for selection). `shaman mcp remove meko --write` removes that server/provider entry,
-and `shaman mcp status` lists configured shared-memory providers. See [examples/meko](../examples/meko/README.md).
+and `shaman mcp status` lists configured shared-memory providers. See [examples/meko](../packs/meko/README.md).
 Each entry names an MCP server already configured under `mcp` and defaults to Meko's `context_search` /
 `memory_add` / `conversation_create` / `conversation_add_message` / `track_token_usage` tools, with
 `datapackId` empty meaning the provider's default datapack. Before a top-level turn, shaman searches the provider
@@ -120,6 +120,14 @@ where the server is configured; general `permission` rules still win, and `deny`
 },
 "permission": { "mcp": { "fs_write_*": "ask" } }
 ```
+
+## Recommended MCP servers
+
+`shaman mcp add <preset> [--write]` prints or installs curated presets; without `--write` it only prints the
+snippet. Presets: `meko`, `context7`, `github [--read-only]`, `sentry`, `playwright`, `chrome-devtools`, and
+`dbhub` (the last needs `DBHUB_DSN` in the environment — connect with a read-restricted database user). See
+[packs](../packs/README.md) for the catalog and folder policy, and [examples/meko](../packs/meko/README.md) for
+the shared-memory demo. Local-package presets run through `npx` only after you write the config and start shaman.
 
 ## Keys
 

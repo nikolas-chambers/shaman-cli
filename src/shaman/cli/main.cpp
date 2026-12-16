@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
   auto args = parse_args(argc, argv,
                          {"continue", "yolo", "reasoning", "no-mcp", "help", "version", "refresh", "debug", "plain",
                           "all", "check", "dry-run", "verbose", "pair", "write", "no-capture", "no-retrieve",
-                          "sanitize", "redact"},
+                          "sanitize", "redact", "read-only"},
                          {{"m", "model"}, {"a", "agent"}, {"c", "continue"}, {"s", "session"}, {"h", "help"},
                           {"v", "version"}, {"f", "file"}, {"o", "output"}});
 

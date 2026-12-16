@@ -34,9 +34,10 @@ DOC_BLURB = {
 }
 
 STYLE = """
-:root{--bg:#ffffff;--panel:#f5f7f9;--fg:#14181c;--muted:#66707a;--line:#e2e7ec;--accent:#0aa7b3;--accent-fg:#fff;--code:#f0f3f5;--quote:#e8f7f8}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0e11;--panel:#12171c;--fg:#e8eef2;--muted:#8b98a3;--line:#1f2830;--accent:#22e4f0;--accent-fg:#031214;--code:#161d23;--quote:#0f2327}}
-:root[data-theme=dark]{--bg:#0b0e11;--panel:#12171c;--fg:#e8eef2;--muted:#8b98a3;--line:#1f2830;--accent:#22e4f0;--accent-fg:#031214;--code:#161d23;--quote:#0f2327}
+:root{--bg:#05070a;--panel:#0c1117;--fg:#e8f3f6;--muted:#8aa0ab;--line:#17222c;--accent:#22e4f0;--accent-fg:#021014;--code:#0c1117;--quote:#0a1c22}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#ffffff;--panel:#f5f7f9;--fg:#14181c;--muted:#66707a;--line:#e2e7ec;--accent:#0aa7b3;--accent-fg:#fff;--code:#f0f3f5;--quote:#e8f7f8}}
+:root[data-theme=light]{--bg:#ffffff;--panel:#f5f7f9;--fg:#14181c;--muted:#66707a;--line:#e2e7ec;--accent:#0aa7b3;--accent-fg:#fff;--code:#f0f3f5;--quote:#e8f7f8}
+:root[data-theme=dark]{--bg:#05070a;--panel:#0c1117;--fg:#e8f3f6;--muted:#8aa0ab;--line:#17222c;--accent:#22e4f0;--accent-fg:#021014;--code:#0c1117;--quote:#0a1c22}
 :root[data-theme=halloween]{--bg:#0d0a0c;--panel:#171114;--fg:#f4e9dc;--muted:#a8958a;--line:#2a1d20;--accent:#ff8c1a;--accent-fg:#1a0d00;--code:#1c1418;--quote:#2a1608}
 :root[data-theme=dracula]{--bg:#282a36;--panel:#21222c;--fg:#f8f8f2;--muted:#9aa0c0;--line:#3a3c4e;--accent:#50fa7b;--accent-fg:#282a36;--code:#1e1f29;--quote:#343746}
 :root[data-theme=nord]{--bg:#2e3440;--panel:#292e39;--fg:#eceff4;--muted:#a3adc2;--line:#3b4252;--accent:#88c0d0;--accent-fg:#2e3440;--code:#272c36;--quote:#3b4252}
@@ -275,15 +276,16 @@ def page(title, body, current):
         cls = " class=\"on\"" if href == current else ""
         nav.append('<a href="%s"%s>%s</a>' % (href, cls, html.escape(label)))
     nav.append("</nav>")
+    css_href = "../" * current.count("/") + "style.css?v=20261217"  # packs/*.html need ../style.css
     return (
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         "<title>%s - shaman</title>\n"
-        '<link rel="stylesheet" href="style.css?v=20261216">\n'
+        '<link rel="stylesheet" href="%s">\n'
         "</head>\n<body>\n%s\n<main>\n%s\n"
         '<footer>shaman %s &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>\n'
         "</main>\n</body>\n</html>\n"
-    ) % (html.escape(title), "\n".join(nav), body, "0.1.0")
+    ) % (html.escape(title), css_href, "\n".join(nav), body, "0.1.0")
 
 
 def main():

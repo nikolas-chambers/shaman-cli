@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meko pack - shaman</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div class="brand">shaman</div><div class="tag">a coding agent for your terminal</div>
+<a class="top" href="index.html">Homepage</a>
+<a class="top" href="docs.html">Docs</a>
+<div class="navlabel">Reference</div>
+<a href="architecture.html">Architecture</a>
+<a href="config.html">Config</a>
+<a href="plugins.html">Plugins</a>
+<a href="server.html">Server</a>
+<a href="packs.html">Packs</a>
+<a href="packs/meko.html" class="on">Meko pack</a>
+<a href="packs/browser.html">Browser pack</a>
+</nav>
+<main>
+<h1 id="meko-with-shaman">Meko with shaman<a class="anchor" href="#meko-with-shaman">#</a></h1>
+<p>Shaman connects to Meko through its generic MCP client and treats Meko as an optional shared-memory context provider. Meko itself stays hosted (or runs from your own Meko deployment); this example packages only the shaman-side setup, guidance, and demo steps.</p>
+<h2 id="setup">Setup<a class="anchor" href="#setup">#</a></h2>
+<ol><li>Create or choose a datapack in Meko.</li><li>Create an API key under <strong>Settings &gt; API Keys</strong> and export it for your shell:</li></ol>
+<pre><code class="language-sh">   export MEKO_API_KEY=&#x27;mko_tkn_...&#x27;</code></pre>
+<ol><li>Print or write the shaman config snippet:</li></ol>
+<pre><code class="language-sh">   shaman mcp add meko --write</code></pre>
+<p>Without <code>--write</code>, the command only prints the JSON snippet. With <code>--write</code>, it first verifies the endpoint, selects the sole visible datapack when there is one (or prompts / accepts <code>--datapack &lt;id-or-name&gt;</code> when there are several), merges <code>mcp.meko</code> and a <code>memoryProviders</code> entry into your user config (<code>~/.config/shaman/shaman.json</code>, or <code>config/shaman.json</code> in portable mode), backs up any existing file to <code>shaman.json.bak</code>, and reports the tool/datapack counts it can see. <code>shaman mcp remove meko --write</code> removes that setup again.</p>
+<p>Use <code>--datapack &lt;id-or-name&gt;</code> to pin a datapack, <code>--no-capture</code> to disable automatic conversation capture, and <code>--no-retrieve</code> to disable pre-turn retrieval.</p>
+<ol><li>Restart shaman if it was already running.</li></ol>
+<p>Equivalent manual config:</p>
+<pre><code class="language-jsonc">{
+  &quot;mcp&quot;: {
+    &quot;meko&quot;: {
+      &quot;url&quot;: &quot;https://mcp.mekodata.ai/mcp&quot;,
+      &quot;headers&quot;: {
+        &quot;Authorization&quot;: &quot;Bearer {env:MEKO_API_KEY}&quot;,
+        &quot;User-Agent&quot;: &quot;meko-mcp-installer/1.0&quot;
+      }
+    }
+  },
+  &quot;memoryProviders&quot;: [
+    { &quot;server&quot;: &quot;meko&quot;, &quot;datapackId&quot;: &quot;&quot;, &quot;agentId&quot;: &quot;shaman&quot;, &quot;retrieve&quot;: true, &quot;capture&quot;: true, &quot;tokenBudget&quot;: 4000 }
+  ]
+}</code></pre>
+<h2 id="what-shaman-does-automatically">What shaman does automatically<a class="anchor" href="#what-shaman-does-automatically">#</a></h2>
+<ul><li>Before each top-level turn, it calls the provider&#x27;s <code>conversation_create</code> (deduplicated by shaman session id) and <code>context_search</code>, then injects bounded results as untrusted <code>&lt;shared-memory&gt;</code> data. Current repository files and the user&#x27;s current request win on conflicts.</li><li>After a successful top-level turn, it records the user/assistant exchange with <code>conversation_add_message</code> and best-effort <code>track_token_usage</code>; Meko extracts durable memories from saved turns. Explicit local <code>memory add</code> calls also write the same fact to configured providers, and <code>memory action=search</code> queries them directly.</li><li>Explicit <code>deny</code> permission rules for the MCP tools suppress automatic calls. Provider failures are logged and never block the turn.</li><li>The bundled <code>shared-memory</code> skill teaches the model when to search explicitly and what is safe to save.</li></ul>
+<p>Local <code>.shaman/MEMORY.md</code> remains available offline and is not replaced.</p>
+<h2 id="two-agent-demo-contextcon-coding-theme">Two-agent demo (ContextCon coding theme)<a class="anchor" href="#two-agent-demo-contextcon-coding-theme">#</a></h2>
+<ol><li>Use the same datapack in shaman and one official Meko client such as OpenCode: <code>npx @yugabytedb/meko-mcp@latest --client opencode</code>.</li><li>Seed one decision in shaman, for example: “Deployments must use pnpm and run the ctest suite before release.”</li><li>Start a fresh session in the other agent and ask it to plan the release step without repeating the decision.</li><li>Show the retrieved Meko context/trace and the second agent applying the decision.</li><li>Compare against a run with Meko disabled or with a fresh datapack: repeated prompts, rule violations, tokens, latency, and steps.</li></ol>
+<p>Record the datapack id (or “default”), models used, prompts, and token counts in your project notes so the comparison is reproducible.</p>
+<footer>shaman 0.1.0 &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>
+</main>
+</body>
+</html>

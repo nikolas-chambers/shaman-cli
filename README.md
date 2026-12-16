@@ -80,16 +80,17 @@ things live.
 
 ## Models
 
-**Free with your GitHub account:** GitHub Models works through your `gh` login (or a token with the Models
-permission, or `GITHUB_TOKEN` in Actions), so if you use the GitHub CLI shaman runs with no key at all. The
-`/shaman` GitHub Action uses it by default.
-
 `shaman auth login <provider>` or an environment variable: OpenCode Zen (`OPENCODE_API_KEY`), Anthropic, OpenAI,
 Google Gemini, OpenRouter, xAI, DeepSeek, Groq, Mistral, Together, Fireworks, Cerebras, DeepInfra, Perplexity,
-Moonshot, Z.ai, NVIDIA, Hugging Face, SambaNova, GitHub Models, plus Azure OpenAI, Vertex AI and Bedrock from their environment, and
+Moonshot, Z.ai, NVIDIA, Hugging Face, SambaNova, plus Azure OpenAI, Vertex AI and Bedrock from their environment, and
 Ollama or LM Studio locally with no key. Any OpenAI-compatible, OpenAI Responses or Anthropic-style endpoint can be
 added in config. With no model chosen, shaman picks one from the providers you set up, preferring no-cost models
 (such as [OpenCode Zen](https://opencode.ai/zen)'s Big Pickle), and moves on when one is rate limited.
+
+For researched per-model metadata (context/output limits, prices including cache reads, vision and capability
+flags, timeouts) across 766 models, install the curated model DB plugin ([packs/model-db](packs/model-db/README.md));
+`shaman plugin update model-db` pulls the latest [Models.dev](https://models.dev) list in place, no release needed.
+Your own config `provider` entries always win over the DB.
 
 Per model you can set reasoning effort, temperature, extra request fields, which tools it gets, how much context
 it uses (for small or cheap models) and per-model `limits` (`rpm`/`rpd`/`tpm`/`tpd`) so a free tier is not exhausted;
@@ -102,7 +103,7 @@ schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](do
 
 | | |
 |---|---|
-| `shaman [message]` | Full-screen UI. `Ctrl-P` commands, `Shift-Tab` permission mode, `Esc` stop |
+| `shaman [message]` | Full-screen UI. Type `/` to substring-search commands inline, `Ctrl-P` commands, `Shift-Tab` permission mode, `Esc` stop |
 | `shaman run [message]` | One-shot. `-f` attaches files/images, `@path` inlines files, `--format json` |
 | `shaman serve` / `web` | HTTP API and web UI ([docs/SERVER.md](docs/SERVER.md)); `shaman-desktop` is the same UI in a window; `--pair` shows a QR code to open it on your phone |
 | `shaman acp` | Agent Client Protocol, for Zed and other editors |
@@ -136,7 +137,7 @@ any message, drag-drop and paste of files and images, a `/` command menu, the
 agent's plan, session search, mode and effort menus, context and cost meters, and export.
 
 **Agents and skills:** `build` (default), `plan` (read-only), subagents `explore` and `general`, and your own in
-`.shaman/agents/*.md`. 35 built-in skills load when relevant: engineering (code review, debugging, testing,
+`.shaman/agents/*.md`. 37 built-in skills load when relevant: engineering (code review, debugging, testing,
 refactoring, performance, security review, git, API design, migrations, dependency upgrades, onboarding),
 infrastructure (CI/CD, Docker, Kubernetes, Terraform, observability, incidents, releases), web (frontend,
 accessibility, testing, scraping), data and AI (SQL, data analysis, LLM apps, MCP servers), writing, shell scripting,
@@ -178,10 +179,11 @@ shaman debug prompt                      # the exact system prompt; also config 
 
 ## Extending
 
-Plugins are programs in any language that hook tool calls, permissions, prompts and events, and add tools. SDKs for
+Plugins are programs in any language that hook tool calls, permissions, prompts, events and curated model
+metadata (`models.enrich`), and add tools. SDKs for
 [Python](sdk/python) and [TypeScript](sdk/typescript); see [docs/PLUGINS.md](docs/PLUGINS.md) and the curated
-integration packs in [packs/](packs/README.md) (Meko/shared memory, browser evidence, security guidance, and the
-context-tree experiment). The same folders have clients for the HTTP API. New ideas incubate as plugins/packs
+integration packs in [packs/](packs/README.md) (Meko/shared memory, browser evidence, security guidance, the
+context-tree experiment, and the model DB). The same folders have clients for the HTTP API. New ideas incubate as plugins/packs
 first and graduate into built-ins only after tests/evals prove them.
 
 ## What shaman adds
@@ -199,7 +201,7 @@ Most of this replaces popular opencode/claude-code plugins with built-ins or one
 
 ## Status
 
-Tested on Linux: 45 unit tests, 148 offline end-to-end checks, and a live suite (`tests/e2e/live.sh`, 20 checks
+Tested on Linux: 46 unit tests, 158 offline end-to-end checks, and a live suite (`tests/e2e/live.sh`, 20 checks
 including permission-bypass attempts) passing on Gemini 2.5 Flash, plus the web UI in Chromium, the terminal UI in
 xterm and the desktop app under X11. Windows: a MinGW cross-build passes all unit tests and a Windows process-layer
 suite under Wine, and runs real agent turns (files, shell, background jobs); CI repeats this on every push. macOS,
@@ -212,8 +214,10 @@ ctest --test-dir build --output-on-failure      # unit + end-to-end (mock server
 SHAMAN_LIVE_MODEL=google/gemini-2.5-flash tests/e2e/live.sh   # against a real model (needs its key)
 ```
 
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The website lives in `docs/` (GitHub Pages: Settings →
-Pages → deploy from branch `main`, folder `/docs`). License: MIT.
+Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The website (`docs/index.html` landing page plus
+Markdown docs) is generated into the committed `site/` tree by `tools/site.py` (`cmake --build build --target site`
+or `python3 tools/site.py --src . --out site`); publish `site/` (e.g. GitHub Pages: Settings → Pages → deploy from
+branch `main`, folder `/site`). License: MIT.
 
 ---
 

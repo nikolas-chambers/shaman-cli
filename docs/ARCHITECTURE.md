@@ -13,7 +13,8 @@ command/     custom slash commands          skill/   SKILL.md discovery
 tool/        Tool interface, registry, built-in tools (tool/builtin/)
 lsp/         language-server client and manager
 mcp/         MCP client (stdio, streamable HTTP, OAuth) and MCP serve mode
-plugin/      out-of-process plugin host
+plugin/      out-of-process plugin host (hooks, tools, curated model enrichments)
+usage/       shared rate/token budget counters (data/usage.json), across processes
 permission/  layered allow/ask/deny rules and the interactive gate
 provider/    Provider interface, OpenAI chat, OpenAI Responses and Anthropic protocols, catalog, registry
 auth/        saved API keys                 github/  Actions integration     update/  self-update

@@ -83,8 +83,8 @@ Sessions: `shaman session archive|unarchive|list [--archived]` manages archived 
 Permission modes sit on top of the rules: `default` asks as configured, `acceptEdits` allows file edits inside the
 project without asking, `plan` switches to the read-only plan agent (which ends with `plan_exit`, asking you to
 approve the plan before it switches to `build`), and `yolo` allows every "ask". Explicit `deny` rules hold in every
-mode. Set it with `--mode`, `/mode`, `Shift-Tab` in the terminal UI, the mode menu in the web UI, or `"mode"` in an
-API message.
+mode. Set it with `--mode` (`default`/`acceptEdits`/`yolo`), `/mode`, `Shift-Tab` in the terminal UI, the mode menu
+in the web UI, or `"mode"` in an API message (`plan` is chosen in the UIs, or just select the `plan` agent).
 
 Environment variables that change behaviour: `TAVILY_API_KEY`, `EXA_API_KEY` or `BRAVE_SEARCH_API_KEY` switch
 `websearch` to that service (default DuckDuckGo). Shell commands always run with `CI=true`, `GIT_TERMINAL_PROMPT=0`,
@@ -168,7 +168,9 @@ window is spent on; `/theme` switches theme; `/effort` sets reasoning effort; Sh
 ## Providers and models
 
 Any provider, built in or your own, takes these options; a model entry for a known model changes only the fields
-you give:
+you give. The bundled [model DB plugin](../packs/model-db/README.md) supplies researched defaults for these same
+fields (766 models from Models.dev) under your config entries — install it under `plugin` and update in place with
+`shaman plugin update model-db`:
 
 ```jsonc
 "provider": {
@@ -201,19 +203,26 @@ you give:
 
 | Model option | |
 |---|---|
+| `name` | display name |
+| `context` | a number (window size in tokens) or an object: `window`, `limit` (use at most this many tokens), `pruneAt` (default 0.6: stub out old tool outputs above this share), `compactAt` (0.85: summarise), `keepToolOutputs` (6), `maxToolOutput` (characters per tool result) |
+| `output` | maximum output tokens the model accepts |
+| `timeout` | per-request timeout in seconds (0 = provider default of 600) |
+| `vision` | whether the model accepts image inputs (a warning is shown when attached images go to a model without it) |
+| `free` | mark the model as no-cost: eligible for the free-first default pick and the rate-limit fallback chain |
+| `cost` | `{"input": USD/1M, "output": USD/1M, "cacheRead": USD/1M}` — used for cost display, session totals (cached reads at `cacheRead`, or a 10%-of-input heuristic when unset) and the credit preflight below |
 | `reasoningEffort` | `low`, `medium` or `high` for models that think (OpenAI `reasoning_effort` or Responses `reasoning`, Anthropic extended thinking, Gemini). Change it live with `/effort` or `--effort` (`off` disables thinking) |
 | `temperature` | default temperature (an agent's own setting wins) |
+| `supportsTemperature` / `supportsReasoning` / `supportsStructuredOutput` | set `false` for models that reject temperature / reasoning effort / structured-output requests; shaman then never sends those knobs (from agent, config or `/effort`) |
 | `body` | extra JSON merged into each request, for provider-specific knobs |
 | `tools` | turn tools off for this model, e.g. `{"*": false, "read": true, "edit": true, "bash": true}` for a small model |
 | `responseFormat` | structured output request for OpenAI-compatible endpoints, e.g. `{"type":"json_object"}` or a JSON-schema `{"type":"json_schema","json_schema":{...}}` |
 | `toolChoice` | `auto`, `none`, `required` or `tool:<name>`; Anthropic accepts `auto`, `none`, `any`, `tool:<name>` |
 | `maxTokens` | cap sent as `max_tokens` / `max_output_tokens`. Default is 4096 for short prompts and `min(output, 16384)` otherwise |
+| `limits` | `rpm`, `rpd`, `tpm`, `tpd` rate/token budgets (0 disables a check). Also accepted on the provider as a default. Counters are kept in `data/usage.json` and shared by all shaman processes; when a budget is full, shaman reports how long to wait and switches to a fallback model instead of sending a call that will fail. `retry-after` / `x-ratelimit-reset-after` from a 429 is honoured, up to 30s |
 
 When a provider has a `creditURL` (built in for OpenRouter), shaman reads the remaining budget before each request and
 lowers `max_tokens` to what the prompt and output can actually afford. A 402 refreshes that budget once and retries with
 the smaller cap; it never parses provider error prose.
-| `context` | a number (window size) or an object: `window`, `limit` (use at most this many tokens), `pruneAt` (default 0.6: stub out old tool outputs above this share), `compactAt` (0.85: summarise), `keepToolOutputs` (6), `maxToolOutput` (characters per tool result) |
-| `limits` | `rpm`, `rpd`, `tpm`, `tpd` rate/token budgets (0 disables a check). Also accepted on the provider as a default. Counters are kept in `data/usage.json` and shared by all shaman processes; when a budget is full, shaman reports how long to wait and switches to a fallback model instead of sending a call that will fail. `retry-after` / `x-ratelimit-reset-after` from a 429 is honoured, up to 30s |
 
 A top-level `"context": {...}` sets the same knobs for every model, and `"reasoning_effort"` a default effort.
 Thinking is kept across tool calls where the API needs it: signed Anthropic thinking blocks and encrypted

@@ -126,7 +126,9 @@ class Grep final : public Tool {
       if (!res) return error(res.error().message);
       if (res->exit_code == 2) return error("rg: " + res->output);
       for (auto& l : str::lines(res->output)) {
-        hits.push_back(l.starts_with(ctx.root.string() + "/") ? l.substr(ctx.root.string().size() + 1) : l);
+        auto root = ctx.root.string();
+        bool under = l.size() > root.size() && l.starts_with(root) && (l[root.size()] == '/' || l[root.size()] == '\\');
+        hits.push_back(under ? l.substr(root.size() + 1) : l);
         if (hits.size() > 200) break;
       }
     } else {
@@ -141,8 +143,11 @@ class Grep final : public Tool {
         auto content = read_all(p);
         if (!content || content->substr(0, 4096).find('\0') != std::string::npos) return true;
         auto ls = str::lines(*content);
-        for (size_t i = 0; i < ls.size(); ++i)
+        for (size_t i = 0; i < ls.size(); ++i) {
+          // std::regex recurses per character: a huge line (minified code) can overflow the stack.
+          if (ls[i].size() > 4'000) continue;  // Windows threads get 1 MB of stack
           if (std::regex_search(ls[i], re)) hits.push_back(std::format("{}:{}:{}", rel(ctx, p), i + 1, ls[i].substr(0, 300)));
+        }
         return hits.size() <= 200;
       });
     }

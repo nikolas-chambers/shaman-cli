@@ -38,7 +38,15 @@ static void apply_model_spec(ModelInfo& info, const Json& m) {
   if (auto cost = m.find("cost"); cost != m.end() && cost->is_object()) {
     if (auto v = cost->find("input"); v != cost->end() && v->is_number() && v->get<double>() >= 0) info.cost_input = v->get<double>();
     if (auto v = cost->find("output"); v != cost->end() && v->is_number() && v->get<double>() >= 0) info.cost_output = v->get<double>();
+    for (auto k : {"cacheRead", "cache_read"})
+      if (auto v = cost->find(k); v != cost->end() && v->is_number() && v->get<double>() >= 0) info.cost_cache_read = v->get<double>();
   }
+  for (auto k : {"supportsTemperature", "supports_temperature"})
+    if (auto v = m.find(k); v != m.end() && v->is_boolean()) info.supports_temperature = *v;
+  for (auto k : {"supportsReasoning", "supports_reasoning"})
+    if (auto v = m.find(k); v != m.end() && v->is_boolean()) info.supports_reasoning = *v;
+  for (auto k : {"structuredOutput", "supportsStructuredOutput", "supports_structured_output"})
+    if (auto v = m.find(k); v != m.end() && v->is_boolean()) info.supports_structured_output = *v;
   if (auto v = m.find("api"); v != m.end() && v->is_string())
     if (auto api = parse_api(v->get<std::string>())) info.api = *api;
   if (auto v = m.find("temperature"); v != m.end() && v->is_number()) info.temperature = v->get<double>();

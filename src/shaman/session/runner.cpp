@@ -354,6 +354,10 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       if (!req.temperature) req.temperature = model.model.temperature;
       if (auto e = effort(); !e.empty()) req.reasoning_effort = e == "off" ? "" : e;
       else if (req.reasoning_effort.empty()) req.reasoning_effort = model.model.reasoning_effort;
+      // Honour curated capability metadata: never send knobs the model rejects.
+      if (model.model.supports_temperature && !*model.model.supports_temperature) req.temperature.reset();
+      if (model.model.supports_reasoning && !*model.model.supports_reasoning) req.reasoning_effort.clear();
+      if (model.model.supports_structured_output && !*model.model.supports_structured_output) req.response_format = Json(nullptr);
       req.extra_body = model.provider.body;
       req.extra_body.merge_patch(model.model.body);
       if (attempt > 0 && last.message == "empty response from model")  // identical retries tend to come back empty too
@@ -682,7 +686,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     // Keep turns and snapshots aligned; a turn without a snapshot gets an empty marker.
     while (session.snapshots.size() < session.turn_starts.size()) session.snapshots.push_back("");
   }
-  if (user.has_images() && !model->model.vision && model->model.free())
+  if (user.has_images() && !model->model.vision)
     events.notice(model->ref() + " may not support images");
   messages.push_back(user);
   size_t external_insert_at = messages.size() - 1;
@@ -769,7 +773,8 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     session.usage.cache_read += turn->usage.cache_read;
     int64_t cached = std::min(turn->usage.cache_read, turn->usage.input);
     int64_t billable = turn->usage.input - cached;
-    session.cost += (billable * model->model.cost_input + cached * model->model.cost_input / 10.0 +
+    double cache_price = model->model.cost_cache_read > 0 ? model->model.cost_cache_read : model->model.cost_input / 10.0;
+    session.cost += (billable * model->model.cost_input + cached * cache_price +
                      turn->usage.output * model->model.cost_output) / 1e6;
     session.updated = now_ms();
     events.step_end(step, turn->usage, model->ref());

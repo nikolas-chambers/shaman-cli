@@ -100,7 +100,8 @@ TEST(plugin_model_enrichment_precedence) {
   cfg.provider = Json::parse(R"({"anthropic":{"models":{"claude-sonnet-5":{"timeout":42}}}})");
   auth::Store auth(std::filesystem::temp_directory_path() / "shaman-test-auth-missing.json", false);
   Json enrichments = Json::parse(R"([
-    {"provider":"anthropic","id":"claude-sonnet-5","timeout":300,"context":999000},
+    {"provider":"anthropic","id":"claude-sonnet-5","timeout":300,"context":999000,
+     "cost":{"input":2,"output":10,"cacheRead":0.2},"supportsTemperature":false,"supportsReasoning":true,"structuredOutput":false},
     {"provider":"anthropic","id":"claude-new-1","timeout":111,"output":222},
     {"provider":"nope-no-base","id":"ghost-1","timeout":5},
     {"provider":"acme","providerName":"Acme","id":"acme-1","baseURL":"https://acme.example/v1","env":["ACME_KEY"]}
@@ -117,6 +118,10 @@ TEST(plugin_model_enrichment_precedence) {
   CHECK(sonnet != nullptr);
   CHECK_EQ(sonnet->timeout_s, 42);        // user config beats plugin
   CHECK_EQ(sonnet->context, int64_t(999'000));  // plugin beats built-in catalog
+  CHECK_EQ(sonnet->cost_cache_read, 0.2);       // cache-read pricing parsed
+  CHECK(sonnet->supports_temperature && !*sonnet->supports_temperature);
+  CHECK(sonnet->supports_reasoning && *sonnet->supports_reasoning);
+  CHECK(sonnet->supports_structured_output && !*sonnet->supports_structured_output);
   CHECK(added != nullptr);                // unknown model on known provider is added
   CHECK_EQ(added->timeout_s, 111);
   CHECK_EQ(added->output, int64_t(222));

@@ -178,8 +178,13 @@ std::optional<std::vector<ModelInfo>> cached(const std::string& provider_id) {
       info.output = m.value("output", info.output);
       info.cost_input = m.value("costInput", info.cost_input);
       info.cost_output = m.value("costOutput", info.cost_output);
+      info.cost_cache_read = m.value("costCacheRead", info.cost_cache_read);
+      info.timeout_s = m.value("timeout", info.timeout_s);
       info.vision = m.value("vision", info.vision);
       info.is_free = m.value("free", info.is_free);
+      if (auto v = m.find("supportsTemperature"); v != m.end() && v->is_boolean()) info.supports_temperature = *v;
+      if (auto v = m.find("supportsReasoning"); v != m.end() && v->is_boolean()) info.supports_reasoning = *v;
+      if (auto v = m.find("supportsStructuredOutput"); v != m.end() && v->is_boolean()) info.supports_structured_output = *v;
       if (m.contains("api") && m["api"].is_string()) info.api = parse_api(m["api"].get<std::string>());
       out.push_back(info);
     }
@@ -232,7 +237,11 @@ Result<std::vector<ModelInfo>> refresh(const ProviderInfo& p, const std::string&
   Json cache = Json::array();
   for (auto& m : out) {
     Json entry = {{"id", m.id}, {"name", m.name}, {"free", m.is_free}, {"context", m.context}, {"output", m.output},
-                  {"vision", m.vision}, {"costInput", m.cost_input}, {"costOutput", m.cost_output}};
+                  {"vision", m.vision}, {"costInput", m.cost_input}, {"costOutput", m.cost_output},
+                  {"costCacheRead", m.cost_cache_read}, {"timeout", m.timeout_s}};
+    if (m.supports_temperature) entry["supportsTemperature"] = *m.supports_temperature;
+    if (m.supports_reasoning) entry["supportsReasoning"] = *m.supports_reasoning;
+    if (m.supports_structured_output) entry["supportsStructuredOutput"] = *m.supports_structured_output;
     if (m.api) entry["api"] = std::string(to_string(*m.api));
     cache.push_back(entry);
   }

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Curated per-model settings (timeout/context/cost/...) applied via the models.enrich hook",
   "main": "model_db.py",
+  "update": ["python3", "refresh.py"],
   "permissions": {
     "filesystem": "none",
     "network": false,

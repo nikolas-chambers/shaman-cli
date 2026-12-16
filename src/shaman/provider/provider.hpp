@@ -28,6 +28,7 @@ struct ModelInfo {
   int64_t output = 16'384;
   double cost_input = 0;   // USD per 1M tokens
   double cost_output = 0;
+  double cost_cache_read = 0;  // USD per 1M cached-read tokens; 0 = unknown (heuristic applies)
   int timeout_s = 0;       // per-model request timeout; 0 = provider default
   bool vision = false;
   bool is_free = false;    // served at no cost (eligible for the free fallback chain)
@@ -41,6 +42,9 @@ struct ModelInfo {
   Json response_format;               // structured output schema, e.g. {"type":"json_object"}
   std::string tool_choice;            // auto | none | required | tool:<name>
   int64_t max_tokens = 0;             // explicit request cap; 0 = min(output, 16384)
+  std::optional<bool> supports_temperature;         // nullopt = unknown (assume yes)
+  std::optional<bool> supports_reasoning;           // nullopt = unknown (assume yes)
+  std::optional<bool> supports_structured_output;   // nullopt = unknown (assume yes)
   bool free() const { return is_free; }
 };
 

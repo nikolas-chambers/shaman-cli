@@ -191,6 +191,7 @@ import sys
 sys.path.insert(0, "$repo/sdk/python")
 from shaman_plugin import Plugin
 p = Plugin("demo")
+print(42, flush=True)  # stray JSON that is not a reply must be skipped
 @p.tool("status", "Demo bundle status")
 def status(_input, _ctx):
     return "demo: ok"

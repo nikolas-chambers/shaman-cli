@@ -31,8 +31,11 @@ Result<Json> ProcessPlugin::call(const std::string& method, const Json& params, 
   Json msg = {{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}};
   log::debug(log::Cat::agent, "plugin {} -> {}", name_, msg.dump().substr(0, 300));
   if (auto r = child_.write_line(msg.dump()); !r) return std::unexpected(r.error());
+  // One deadline for the whole call: a plugin printing junk must not keep it open forever.
+  auto deadline = std::chrono::steady_clock::now() + timeout;
   while (true) {
-    auto line = child_.read_line(timeout);
+    auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    auto line = left.count() > 0 ? child_.read_line(left) : Result<std::optional<std::string>>(std::nullopt);
     if (!line) return std::unexpected(line.error());
     if (!*line) return fail("plugin " + name_ + ": timed out on " + method);
     Json reply;
@@ -41,9 +44,14 @@ Result<Json> ProcessPlugin::call(const std::string& method, const Json& params, 
     } catch (...) {
       continue;  // plugins may print junk; ignore non-JSON lines
     }
+    if (!reply.is_object()) continue;  // e.g. a debug print of a number: value() would throw
     log::debug(log::Cat::agent, "plugin {} <- {}", name_, reply.dump().substr(0, 300));
-    if (reply.value("id", -1) != id) continue;
-    if (reply.contains("error")) return fail("plugin " + name_ + ": " + reply["error"].value("message", "error"));
+    auto rid = reply.find("id");
+    if (rid == reply.end() || !rid->is_number_integer() || rid->get<int>() != id) continue;
+    if (auto e = reply.find("error"); e != reply.end()) {
+      auto text = e->is_object() ? e->value("message", "error") : e->is_string() ? e->get<std::string>() : e->dump();
+      return fail("plugin " + name_ + ": " + text);
+    }
     return reply.value("result", Json::object());
   }
 }

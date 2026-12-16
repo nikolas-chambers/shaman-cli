@@ -113,14 +113,14 @@ footer .hire strong { color:var(--cyan); }
     <p class="sub">Starts in milliseconds, no runtime to install.</p>
     <div class="grid">
       <div class="card"><h3>Any model</h3><p>OpenCode Zen, Anthropic, OpenAI, Gemini, OpenRouter, Groq, Together, Hugging Face and 20 more with your key; free GitHub Models through your GitHub login; Azure, Vertex and Bedrock; or Ollama and LM Studio locally.</p></div>
-      <div class="card"><h3>Tuned per model</h3><p>Reasoning effort you can change live, temperature, extra request fields, tool sets and context budgets for small or cheap models. Thinking survives tool calls.</p></div>
+      <div class="card"><h3>Tuned per model</h3><p>Reasoning effort you can change live, model variants (`model#high`), temperature, extra request fields, tool sets, credit-aware caps and context budgets for small or cheap models. Thinking survives tool calls.</p></div>
       <div class="card"><h3>Terminal, web, desktop, editor</h3><p>A full-screen TUI, a browser UI and desktop app running several sessions at once, a VS Code extension, plus an HTTP API and ACP for Zed. Inline diffs, revert and fork everywhere.</p></div>
       <div class="card"><h3>Safe by default</h3><p>Edits and commands ask first. Accept-edits and plan modes with plan approval, an OS sandbox for shell commands, secrets redacted, a loop guard, undo outside git.</p></div>
       <div class="card"><h3>Hooks</h3><p>Your scripts run before and after tools, on every prompt and when the agent wants to stop. Block a command, format a file, or insist the tests pass first.</p></div>
       <div class="card"><h3>28 tools, 35 skills</h3><p>Edit, patch, grep, a codebase symbol index, background jobs, web search, notebooks, images, language servers, memory and subagents. Skills from code review to Kubernetes, SQL and Office documents.</p></div>
       <div class="card"><h3>Portable</h3><p>Drop a <code>shaman.ini</code> next to the binary and everything lives beside it: keys, settings, sessions. Run it from a USB stick; upgrades replace only the binary.</p></div>
       <div class="card"><h3>Make it yours</h3><p>Themes for terminal and browser, from dark and light to Halloween, Dracula and Nord. Custom keybinds, a statusline command, custom agents, commands and skills.</p></div>
-      <div class="card"><h3>Extensible</h3><p>MCP servers with tools, prompts and resources (stdio, HTTP, OAuth), plugins in any language with Python and TypeScript SDKs.</p></div>
+      <div class="card"><h3>Extensible</h3><p>MCP servers with tools, prompts and resources (stdio, HTTP, OAuth), curated presets (Meko, Context7, GitHub, Sentry, Playwright, Chrome DevTools, DBHub), optional shared-memory providers, and plugins in any language with Python and TypeScript SDKs.</p></div>
       <div class="card"><h3>Works while you're away</h3><p><code>/goal</code> keeps going until it's verified done, background agents run in parallel, notifications tell you when, and cron runs it on a schedule.</p></div>
       <div class="card"><h3>Easy to debug</h3><p>Per-subsystem debug logs, full JSONL traces, <code>/context</code> and <code>shaman doctor</code>, and <code>shaman debug</code> to inspect prompts, models and permissions.</p></div>
       <div class="card"><h3>Everywhere</h3><p>Linux, macOS, Windows and Android (Termux), or any browser on your network. A native Android chat app is coming soon.</p></div>
@@ -173,7 +173,7 @@ footer .hire strong { color:var(--cyan); }
 <span class="p">$ </span>cd shaman-cli && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 <span class="p">$ </span>cmake --build build && sudo cmake --install build</pre>
       <p style="color:var(--muted);margin-top:14px">Docs: <a href="https://github.com/nikolas-chambers/shaman-cli#readme">README</a> ·
-        <a href="config.html">Config</a> · <a href="server.html">HTTP API</a> · <a href="plugins.html">Plugins</a> · <a href="architecture.html">Architecture</a></p>
+        <a href="config.html">Config</a> · <a href="server.html">HTTP API</a> · <a href="plugins.html">Plugins</a> · <a href="architecture.html">Architecture</a> · <a href="packs.html">Packs</a> · <a href="packs/meko.html">Meko</a> · <a href="packs/browser.html">Browser pack</a></p>
     </div>
   </div>
 </section>
@@ -188,7 +188,7 @@ footer .hire strong { color:var(--cyan); }
       <a href="mailto:nikolasjonchambers@gmail.com">email me</a> &mdash; I'm open to freelance work.</div>
     <div class="coffee"><strong>☕ Buy me a coffee?</strong> Venmo · Cash App · PayPal: <strong>"NikAndRigatoni"</strong> (Nikolas Chambers).
       My dog and I are living in the car right now; a few bucks buys dog food, gas, and more hours to keep building.</div>
-    MIT licensed · Inspired by <a href="https://github.com/anomalyco/opencode">opencode</a> · Not affiliated with opencode.
+    MIT licensed · Inspired by <a href="https://github.com/anomalyco/opencode">opencode</a>, <a href="https://code.claude.com/docs/en/overview">Claude Code</a>, <a href="https://github.com/openai/codex">Codex</a>, <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-cli">Copilot CLI</a>, <a href="https://aider.chat/docs/usage/modes.html">Aider</a>, <a href="https://docs.openhands.dev/overview/introduction">OpenHands</a> and <a href="https://mekodata.ai/">Meko</a> · Not affiliated with those projects.
   </div>
 </footer>
 </body>

@@ -7,9 +7,17 @@
 **Homepage: <https://nikolas-chambers.github.io/shaman-cli/>**  
 **Docs: <https://nikolas-chambers.github.io/shaman-cli/docs.html>**
 
-A coding agent for your terminal, written in C++. Heavily inspired by
-[opencode](https://github.com/anomalyco/opencode) and Claude Code, and by what
-the community needs from a coding agent: one native binary, no runtime, any model provider.
+A coding agent for your terminal, written in C++. Inspired by the patterns of
+[Claude Code](https://code.claude.com/docs/en/overview),
+[Muse](https://github.com/openai/codex),
+[opencode](https://github.com/anomalyco/opencode),
+[GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/use-copilot-cli),
+[Cline](https://docs.cline.bot/), [Aider](https://aider.chat/docs/usage/modes.html),
+[OpenHands](https://docs.openhands.dev/overview/introduction),
+[SWE-agent](https://swe-agent.com/latest/), [Crush](https://github.com/charmbracelet/crush),
+[Pi](https://github.com/earendil-works/pi), and shared-context systems such as
+[Meko](https://mekodata.ai/) — implemented independently in one native binary, with no
+affiliation to those projects.
 
 ```sh
 shaman                               # full-screen UI
@@ -171,22 +179,27 @@ shaman debug prompt                      # the exact system prompt; also config 
 ## Extending
 
 Plugins are programs in any language that hook tool calls, permissions, prompts and events, and add tools. SDKs for
-[Python](sdk/python) and [TypeScript](sdk/typescript); see [docs/PLUGINS.md](docs/PLUGINS.md). The same folders have
-clients for the HTTP API.
+[Python](sdk/python) and [TypeScript](sdk/typescript); see [docs/PLUGINS.md](docs/PLUGINS.md) and the curated
+integration packs in [packs/](packs/README.md) (Meko/shared memory, browser evidence, security guidance, and the
+context-tree experiment). The same folders have clients for the HTTP API. New ideas incubate as plugins/packs
+first and graduate into built-ins only after tests/evals prove them.
 
-## Improvements over opencode
+## What shaman adds
 
 Native binary with millisecond startup · portable mode · safer defaults (read-before-edit, loop guard, secrets
-redacted, OS sandbox, hooks) · plan approval and permission modes · reasoning effort and context budgets per model ·
-revert and fork on any message · fallback between no-cost models · context pruning before compaction · background
-subagents and shell jobs · `/goal` · worktrees · scheduling · crash-safe append-only sessions · undo outside your git
-history · formatters only where configured · commands never hang on a prompt · plugins in any language · `doctor` ·
-debug logs and JSONL traces · Termux · an offline test suite against mock model, MCP and LSP servers, plus a live suite.
-Most of this replaces popular opencode plugins with built-ins.
+redacted, OS sandbox, hooks) · plan approval and permission modes · reasoning effort, model variants and context
+budgets per model · credit-aware output caps and per-model rate limits · revert/fork/redo/archive on any message ·
+fallback between no-cost models · context pruning before compaction · background subagents and shell jobs ·
+`/goal` · worktrees · scheduling · append-only sessions · undo outside your git history · formatters only where
+configured · commands never hang on a prompt · plugins in any language · curated MCP presets · optional
+shared-memory providers (local + MCP/Meko) · standard `.agents`/`.claude` skills and nested instructions ·
+`doctor` · debug logs and JSONL traces · Termux · an offline test suite against mock model, MCP and LSP servers,
+plus a live suite. CI runs the unit and offline e2e suites on every push/PR.
+Most of this replaces popular opencode/claude-code plugins with built-ins or one-command presets.
 
 ## Status
 
-Tested on Linux: 36 unit tests, 110 offline end-to-end checks, and a live suite (`tests/e2e/live.sh`, 20 checks
+Tested on Linux: 45 unit tests, 148 offline end-to-end checks, and a live suite (`tests/e2e/live.sh`, 20 checks
 including permission-bypass attempts) passing on Gemini 2.5 Flash, plus the web UI in Chromium, the terminal UI in
 xterm and the desktop app under X11. Windows: a MinGW cross-build passes all unit tests and a Windows process-layer
 suite under Wine, and runs real agent turns (files, shell, background jobs); CI repeats this on every push. macOS,
@@ -205,8 +218,10 @@ Pages → deploy from branch `main`, folder `/docs`). License: MIT.
 ---
 
 QR codes by [Project Nayuki's QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) (MIT,
-`third_party/qrcodegen`). Inspired by [opencode](https://github.com/anomalyco/opencode) (MIT). Big Pickle and other models via [OpenCode Zen](https://opencode.ai/zen).
-Not affiliated with opencode.
+`third_party/qrcodegen`). Inspired by Claude Code, Muse, opencode (MIT), GitHub Copilot CLI, Cline,
+Aider, OpenHands, SWE-agent/mini-SWE-agent, Crush, Pi, and Meko's shared-context design; implementations here are
+independent. Big Pickle and other models via [OpenCode Zen](https://opencode.ai/zen). Not affiliated with those
+projects.
 
 ---
 

@@ -7,7 +7,7 @@ cli/         entry point, subcommands, line-based REPL, terminal/JSON rendering,
 tui/         full-screen UI: raw terminal, markdown rendering, themes, pickers, dialogs
 server/      HTTP API + embedded web UI (web/index.html)
 acp/         Agent Client Protocol for editors
-session/     the agent loop (runner), store, system prompt, snapshots, input, formatters, archive, secret redaction
+session/     the agent loop (runner), store, system prompt, snapshots, input, formatters, archive, secret redaction, shared-memory context providers
 agent/       agent definitions: built-ins, config, markdown files; prompts
 command/     custom slash commands          skill/   SKILL.md discovery
 tool/        Tool interface, registry, built-in tools (tool/builtin/)
@@ -43,7 +43,9 @@ apps/        main.cpp (shaman), desktop.cpp (shaman-desktop)
 
 Every step emits `session::Events` (rendered by `cli/render`) plus debug logs and trace records.
 
-Around that loop: hooks run before the user message is stored (UserPromptSubmit, SessionStart), around each tool
+Optional shared-memory providers (`memoryProviders`, e.g. Meko over MCP) are consulted before a top-level
+turn and capture completed turns afterwards; results are injected as untrusted external context, never as
+trusted instructions. Around that loop: hooks run before the user message is stored (UserPromptSubmit, SessionStart), around each tool
 (PreToolUse, PostToolUse) and when the model stops (Stop, which can send it back to work). The permission mode lives
 in the runner and every agent's gate follows it, so the UI can change it mid-turn; `plan_exit` hands the rest of a turn
 from the plan agent to build. Per-request settings resolve from the agent, the model entry and `/effort`: temperature,

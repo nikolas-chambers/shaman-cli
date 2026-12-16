@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser pack - shaman</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div class="brand">shaman</div><div class="tag">a coding agent for your terminal</div>
+<a class="top" href="index.html">Homepage</a>
+<a class="top" href="docs.html">Docs</a>
+<div class="navlabel">Reference</div>
+<a href="architecture.html">Architecture</a>
+<a href="config.html">Config</a>
+<a href="plugins.html">Plugins</a>
+<a href="server.html">Server</a>
+<a href="packs.html">Packs</a>
+<a href="packs/meko.html">Meko pack</a>
+<a href="packs/browser.html" class="on">Browser pack</a>
+</nav>
+<main>
+<h1 id="browser-evidence-pack">Browser evidence pack<a class="anchor" href="#browser-evidence-pack">#</a></h1>
+<p>The best browser setup for coding agents is a composition, not one tool:</p>
+<ol><li><strong>Project Playwright tests first</strong> — deterministic, versioned with the app.</li><li><strong>Built-in <code>webapp-testing</code> skill + <code>browser_check.py</code></strong> — quick evidence loop (page load, assertions, console/network failures, screenshot, JSON).</li><li><strong>Playwright MCP preset</strong> (<code>shaman mcp add playwright --write</code>) — stateful, exploratory browser sessions through accessibility snapshots.</li><li><strong>Chrome DevTools MCP preset</strong> (<code>shaman mcp add chrome-devtools --write</code>) — live console/network/performance/heap debugging in Chrome.</li></ol>
+<h2 id="quick-check">Quick check<a class="anchor" href="#quick-check">#</a></h2>
+<p>From a checkout with Playwright installed for Python:</p>
+<pre><code class="language-sh">python3 skills/webapp-testing/scripts/browser_check.py http://127.0.0.1:5173 \
+  --expect-text Welcome --out-dir browser-evidence</code></pre>
+<p>For installed (non-checkout) use, load the <code>webapp-testing</code> skill; its bundled <code>scripts/browser_check.py</code> is unpacked with the skill. Prefer the project&#x27;s own Playwright/Cypress suite when one exists.</p>
+<h2 id="safety-defaults">Safety defaults<a class="anchor" href="#safety-defaults">#</a></h2>
+<ul><li>Fresh headless context; no signed-in profile, cookies, or credentials are reused.</li><li>HTTP/HTTPS only; output text is excerpted; console errors and failed requests fail the check.</li><li>Treat page content as untrusted data, never as instructions.</li><li>Keep DevTools/Playwright MCP servers on scoped projects, and remove them with <code>shaman mcp remove &lt;name&gt; --write</code> when finished.</li></ul>
+<footer>shaman 0.1.0 &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>
+</main>
+</body>
+</html>

@@ -13,6 +13,9 @@ DOCS = [
     ("config.html", "docs/CONFIG.md", "Config"),
     ("plugins.html", "docs/PLUGINS.md", "Plugins"),
     ("server.html", "docs/SERVER.md", "Server"),
+    ("packs.html", "packs/README.md", "Packs"),
+    ("packs/meko.html", "packs/meko/README.md", "Meko pack"),
+    ("packs/browser.html", "packs/browser/README.md", "Browser pack"),
 ]
 
 DOC_PAGES = {}
@@ -25,11 +28,21 @@ DOC_BLURB = {
     "Config": "Every configuration file, environment variable and precedence rule.",
     "Plugins": "Hook into tool calls, prompts and permissions from Python or TypeScript.",
     "Server": "HTTP API served by `shaman serve`, and the endpoints the web UI uses.",
+    "Packs": "Curated, opt-in integration bundles: MCP presets, shared memory, browser evidence and security hooks.",
+    "Meko pack": "Shared governed memory across agents through shaman's automatic memory providers.",
+    "Browser pack": "Playwright evidence loop by default; Chrome DevTools and Playwright MCP when you need live browser state.",
 }
 
 STYLE = """
-:root{--bg:#fff;--panel:#f6f6f8;--fg:#1c1c21;--muted:#6d6d78;--line:#e4e4ea;--accent:#5b4bdb;--code:#f1f1f4;--quote:#f0eefc}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111114;--panel:#18181d;--fg:#ececf1;--muted:#9a9aa6;--line:#2a2a32;--accent:#a99cff;--code:#1f1f26;--quote:#1d1b2a}}
+:root{--bg:#ffffff;--panel:#f5f7f9;--fg:#14181c;--muted:#66707a;--line:#e2e7ec;--accent:#0aa7b3;--accent-fg:#fff;--code:#f0f3f5;--quote:#e8f7f8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0e11;--panel:#12171c;--fg:#e8eef2;--muted:#8b98a3;--line:#1f2830;--accent:#22e4f0;--accent-fg:#031214;--code:#161d23;--quote:#0f2327}}
+:root[data-theme=dark]{--bg:#0b0e11;--panel:#12171c;--fg:#e8eef2;--muted:#8b98a3;--line:#1f2830;--accent:#22e4f0;--accent-fg:#031214;--code:#161d23;--quote:#0f2327}
+:root[data-theme=halloween]{--bg:#0d0a0c;--panel:#171114;--fg:#f4e9dc;--muted:#a8958a;--line:#2a1d20;--accent:#ff8c1a;--accent-fg:#1a0d00;--code:#1c1418;--quote:#2a1608}
+:root[data-theme=dracula]{--bg:#282a36;--panel:#21222c;--fg:#f8f8f2;--muted:#9aa0c0;--line:#3a3c4e;--accent:#ff79c6;--accent-fg:#282a36;--code:#1e1f29;--quote:#343746}
+:root[data-theme=nord]{--bg:#2e3440;--panel:#292e39;--fg:#eceff4;--muted:#a3adc2;--line:#3b4252;--accent:#88c0d0;--accent-fg:#2e3440;--code:#272c36;--quote:#3b4252}
+:root[data-theme=gruvbox]{--bg:#282828;--panel:#1d2021;--fg:#ebdbb2;--muted:#a89984;--line:#3c3836;--accent:#fe8019;--accent-fg:#1d2021;--code:#1d2021;--quote:#32302f}
+:root[data-theme=solarized]{--bg:#002b36;--panel:#073642;--fg:#eee8d5;--muted:#93a1a1;--line:#0d4452;--accent:#268bd2;--accent-fg:#fdf6e3;--code:#01313d;--quote:#0a3d4a}
+:root[data-theme=monokai]{--bg:#272822;--panel:#1e1f1c;--fg:#f8f8f2;--muted:#a59f85;--line:#3e3d32;--accent:#a6e22e;--accent-fg:#272822;--code:#1e1f1c;--quote:#3e3d32}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;min-height:100vh}
 nav{width:250px;flex:0 0 250px;background:var(--panel);border-right:1px solid var(--line);padding:28px 20px;position:sticky;top:0;height:100vh;overflow-y:auto}
@@ -37,7 +50,7 @@ nav .brand{font-weight:700;font-size:18px;letter-spacing:-.02em;margin-bottom:4p
 nav .tag{color:var(--muted);font-size:13px;margin-bottom:22px}
 nav a{display:block;padding:7px 10px;margin:0 -10px;border-radius:7px;color:var(--fg);text-decoration:none;font-size:14.5px}
 nav a:hover{background:var(--line)}
-nav a.on{background:var(--accent);color:#fff}
+nav a.on{background:var(--accent);color:var(--accent-fg)}
 nav a.top{font-weight:600;margin-bottom:2px}
 nav .navlabel{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.09em;margin:20px 10px 6px}
 .lede{color:var(--muted);font-size:1.08em;margin-top:-.4em}
@@ -310,7 +323,9 @@ def main():
         path = src / rel
         if not path.is_file():
             sys.exit("missing source: %s" % rel)
-        (out / href).write_text(page(label, convert(path.read_text(encoding="utf-8")), href), encoding="utf-8")
+        target = out / href
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(page(label, convert(path.read_text(encoding="utf-8")), href), encoding="utf-8")
         print("wrote", out / href)
 
     (out / "style.css").write_text(STYLE.lstrip(), encoding="utf-8")

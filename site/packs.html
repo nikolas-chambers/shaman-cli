@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Packs - shaman</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div class="brand">shaman</div><div class="tag">a coding agent for your terminal</div>
+<a class="top" href="index.html">Homepage</a>
+<a class="top" href="docs.html">Docs</a>
+<div class="navlabel">Reference</div>
+<a href="architecture.html">Architecture</a>
+<a href="config.html">Config</a>
+<a href="plugins.html">Plugins</a>
+<a href="server.html">Server</a>
+<a href="packs.html" class="on">Packs</a>
+<a href="packs/meko.html">Meko pack</a>
+<a href="packs/browser.html">Browser pack</a>
+</nav>
+<main>
+<h1 id="integration-packs">Integration packs<a class="anchor" href="#integration-packs">#</a></h1>
+<p>Curated, opt-in bundles that connect shaman to best-in-class open-source tools and services. A pack is <strong>not</strong> a vendored copy of an upstream server: shaman stays one native binary, and each pack is either</p>
+<ul><li>a remote MCP preset (<code>shaman mcp add &lt;preset&gt; [--write]</code>), configured against the vendor&#x27;s hosted endpoint;</li><li>a local package command (for example <code>npx ...</code>), run only after the user installs/configures it;</li><li>a native shaman skill under <code>skills/</code>; or</li><li>an example hook/plugin under <code>packs/</code> or <code>examples/plugins/</code>.</li></ul>
+<h2 id="catalog">Catalog<a class="anchor" href="#catalog">#</a></h2>
+<table><thead><tr><th>Pack</th><th>Install</th><th>What it adds</th><th>Notes</th></tr></thead><tbody><tr><td><a href="packs/browser.html">Meko</a></td><td><code>shaman mcp add meko --write</code></td><td>Shared governed memory across agents</td><td>Opt-in <code>memoryProviders</code>; local memory stays available offline</td></tr><tr><td>Context7</td><td><code>shaman mcp add context7 --write</code></td><td>Current, version-specific library docs</td><td>Remote MCP; optional API-key env var via <code>--api-key-env</code></td></tr><tr><td>GitHub</td><td><code>shaman mcp add github --write</code> / <code>--read-only</code></td><td>Repos, issues, PRs, Actions, security alerts</td><td>Prefer scoped/read-only toolsets for review work</td></tr><tr><td>Browser evidence</td><td>See <a href="packs/browser.html">browser</a>; presets: <code>shaman mcp add playwright --write</code>, <code>shaman mcp add chrome-devtools --write</code></td><td>Playwright checks/screenshots + live Chrome debugging</td><td>CLI/skill loop first for token efficiency; MCP for stateful sessions/perf</td></tr><tr><td>Playwright</td><td><code>shaman mcp add playwright --write</code></td><td>Browser automation/E2E via accessibility snapshots</td><td>Local <code>npx</code> package; for high-throughput coding, the Playwright CLI + the built-in <code>webapp-testing</code> skill can use fewer tokens</td></tr><tr><td>Chrome DevTools</td><td><code>shaman mcp add chrome-devtools --write</code></td><td>Live Chrome console/network/performance/heap debugging</td><td>Local <code>npx</code> package; keep signed-in/sensitive profiles out of it</td></tr><tr><td>Sentry</td><td><code>shaman mcp add sentry --write</code></td><td>Production errors, traces, logs</td><td>Scope tokens to one org/project; default header is <code>Bearer {env:SENTRY_AUTH_TOKEN}</code></td></tr><tr><td>DBHub</td><td><code>shaman mcp add dbhub --write</code></td><td>Postgres/MySQL/SQLite/etc. via one MCP server</td><td>Set <code>DBHUB_DSN</code> in the environment and connect with a read-restricted database user</td></tr><tr><td>Security guidance</td><td>See <a href="https://github.com/nikolas-chambers/shaman-cli/blob/main/packs/security-guidance/semgrep_hook.py">security-guidance</a></td><td>Opt-in Semgrep feedback after edits</td><td>Example hook only; install Semgrep yourself, enable per project</td></tr><tr><td>Context-tree experiment</td><td>See <a href="packs/browser.html">context-tree</a></td><td>Priority filing for long-context pruning/compaction</td><td>Plugin incubator; promote only after evals beat current prune/compact</td></tr></tbody></table>
+<h2 id="folder-policy">Folder policy<a class="anchor" href="#folder-policy">#</a></h2>
+<ul><li><code>skills/</code> — built into the binary; keep small, fast-loading, and dependency-free.</li><li><code>packs/</code> — shaman-side integration bundles (setup docs, examples, demo/eval notes). No upstream server code is copied here.</li><li><code>examples/plugins/</code> — protocol examples for shaman&#x27;s own plugin SDK.</li><li><code>third_party/upstream/</code> — reserved for optional <strong>evaluation-only</strong> submodules (see below). Nothing here is linked into the shipped binary.</li><li><code>third_party/qrcodegen/</code> — existing vendored library, unchanged.</li></ul>
+<h2 id="forkssubmodules">Forks/submodules<a class="anchor" href="#forkssubmodules">#</a></h2>
+<p>Do not fork a hosted MCP server just to list it: prefer the vendor endpoint or package so updates, auth, and security fixes stay upstream. Fork or submodule only when shaman needs to modify, evaluate, or embed the code.</p>
+<p>When that is justified, keep it evaluation-only and out of the runtime:</p>
+<pre><code class="language-sh">mkdir -p third_party/evals
+# Example only — add when an eval step actually needs it:
+# git submodule add https://github.com/SWE-agent/mini-swe-agent third_party/evals/mini-swe-agent</code></pre>
+<p>Record the upstream URL, licence, pinned commit, and why it is not runtime code in <code>third_party/upstream/README.md</code> before adding a submodule.</p>
+<footer>shaman 0.1.0 &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>
+</main>
+</body>
+</html>

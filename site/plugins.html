@@ -15,6 +15,9 @@
 <a href="config.html">Config</a>
 <a href="plugins.html" class="on">Plugins</a>
 <a href="server.html">Server</a>
+<a href="packs.html">Packs</a>
+<a href="packs/meko.html">Meko pack</a>
+<a href="packs/browser.html">Browser pack</a>
 </nav>
 <main>
 <h1 id="plugins">Plugins<a class="anchor" href="#plugins">#</a></h1>
@@ -26,6 +29,7 @@
 <p><code>event</code> notifications (list <code>&quot;event&quot;</code> in hooks): <code>prompt</code>, <code>tool.end</code>, <code>idle</code>, <code>error</code>, with a <code>data</code> object.</p>
 <p>Hooks run in load order with a 10 s timeout; a failing plugin is logged and skipped, never fatal. Plugin tools use the <code>plugin</code> permission (default <code>ask</code>) unless they declare their own.</p>
 <p>C++ embedders can implement <code>shaman::plugin::Hooks</code> and add it to the <code>plugin::Host</code> directly.</p>
+<p>Plugins/packs are the incubation layer for new ideas: prototype there first, document permissions and context cost, cover it with tests/evals, and promote only proven mechanisms into built-in tools/skills. Curated bundles live in <a href="packs/browser.html"><code>packs/</code></a>; upstream servers are configured by preset (<code>shaman mcp add &lt;preset&gt;</code>), not vendored into the binary.</p>
 <footer>shaman 0.1.0 &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>
 </main>
 </body>

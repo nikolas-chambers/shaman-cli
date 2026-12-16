@@ -27,3 +27,8 @@ Hooks run in load order with a 10 s timeout; a failing plugin is logged and skip
 use the `plugin` permission (default `ask`) unless they declare their own.
 
 C++ embedders can implement `shaman::plugin::Hooks` and add it to the `plugin::Host` directly.
+
+Plugins/packs are the incubation layer for new ideas: prototype there first, document permissions and context
+cost, cover it with tests/evals, and promote only proven mechanisms into built-in tools/skills. Curated bundles
+live in [`packs/`](../packs/README.md); upstream servers are configured by preset (`shaman mcp add <preset>`),
+not vendored into the binary.

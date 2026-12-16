@@ -26,9 +26,9 @@ Rules Rules::defaults() {
       {"doom_loop", "ask"},
       {"bash", {
           {"*", "ask"},
-          {"ls*", "allow"}, {"pwd", "allow"}, {"cat *", "allow"}, {"head *", "allow"},
+          {"ls", "allow"}, {"ls *", "allow"}, {"pwd", "allow"}, {"cat *", "allow"}, {"head *", "allow"},
           {"tail *", "allow"}, {"wc *", "allow"}, {"which *", "allow"}, {"echo *", "allow"},
-          {"rg *", "allow"}, {"grep *", "allow"}, {"find *", "allow"}, {"tree*", "allow"},
+          {"rg *", "allow"}, {"grep *", "allow"}, {"find *", "allow"}, {"tree", "allow"}, {"tree *", "allow"},
           {"git status*", "allow"}, {"git diff*", "allow"}, {"git log*", "allow"},
           {"git show*", "allow"}, {"git branch", "allow"},
           {"rm -rf /*", "deny"}, {"sudo *", "ask"},
@@ -71,6 +71,26 @@ Action Rules::evaluate(std::string_view permission, std::string_view subject) co
   log::debug(log::Cat::permission, "{} '{}' -> {} (rule: {})", permission, subject, to_string(a),
              best ? best->permission + ":" + best->pattern : "none");
   return a;
+}
+
+// Read-only commands that the defaults allow, but whose flags can delete, write files or run programs:
+// `find -delete/-exec`, `rg --pre CMD`, `git diff --output=FILE`. Such a command must ask, not auto-run.
+static bool risky_flags(const std::string& c) {
+  auto words = str::split(c, ' ');
+  if (words.empty()) return false;
+  const auto& cmd = words[0];
+  bool git_out = cmd == "git" && words.size() > 1 && (words[1] == "diff" || words[1] == "log" || words[1] == "show");
+  for (size_t i = 1; i < words.size(); ++i) {
+    std::string_view w = words[i];
+    if (cmd == "find" && (w == "-delete" || w.starts_with("-exec") || w.starts_with("-ok") || w.starts_with("-fprint") ||
+                          w == "-fls"))
+      return true;
+    if ((cmd == "rg" || cmd == "grep") && (w == "--pre" || w.starts_with("--pre=")))
+      return true;
+    if (git_out && (w == "--output" || w.starts_with("--output=") || w == "-o" || w == "--ext-diff" || w.starts_with("--textconv")))
+      return true;
+  }
+  return false;
 }
 
 ShellAnalysis analyze_shell(const std::string& cmd) {
@@ -171,7 +191,9 @@ ShellAnalysis analyze_shell(const std::string& cmd) {
   }
   push();
   for (auto& c : a.commands)
-    if (c.starts_with("tee ") || c == "tee" || (c.starts_with("sed") && c.find(" -i") != std::string::npos)) a.writes = true;
+    if (c.starts_with("tee ") || c == "tee" || (c.starts_with("sed") && c.find(" -i") != std::string::npos) ||
+        risky_flags(c))
+      a.writes = true;
   return a;
 }
 

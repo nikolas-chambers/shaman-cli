@@ -104,6 +104,19 @@ TEST(shell_permission_analysis) {
   CHECK(eval("ls; python3 evil.py") == Action::ask);
   CHECK(eval("cat $(which python3)") == Action::ask);
   CHECK(eval("echo `id`") == Action::ask);
+  // allowed read-only commands whose flags delete, write or execute
+  CHECK(eval("find . -name '*.o'") == Action::allow);
+  CHECK(eval("ls") == Action::allow);
+  CHECK(eval("ls-cleanup --all") == Action::ask);  // a different program that starts with "ls"
+  CHECK(eval("find . -delete") == Action::ask);
+  CHECK(eval("find . -name x -exec rm -rf {} +") == Action::ask);
+  CHECK(eval("find . -fprint out.txt") == Action::ask);
+  CHECK(eval("rg --pre ./evil.sh foo") == Action::ask);
+  CHECK(eval("rg --pre=./evil.sh foo") == Action::ask);
+  CHECK(eval("git diff --stat") == Action::allow);
+  CHECK(eval("git diff --output=/tmp/x") == Action::ask);
+  CHECK(eval("git log --output=x") == Action::ask);
+  CHECK(eval("git diff --ext-diff") == Action::ask);
   CHECK(eval("cat x | tee out.txt") == Action::ask);
   CHECK(eval("ls >> log") == Action::ask);
   CHECK(eval("echo hi &> out") == Action::ask);

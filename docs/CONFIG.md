@@ -114,6 +114,13 @@ recognised pack tools matching the prompt (browser, database, docs, GitHub, memo
 and stubs the rest behind `tool_search` so the model can still load them mid-turn. It never overrides
 `agent.tool_enabled` or model tool toggles; it only changes which schemas are sent in full.
 
+## Shell permissions
+
+Each part of a `bash` command (split on `;`, `&&`, `|` and newlines) is checked on its own, and the strictest
+answer wins. Read-only commands (`ls`, `cat`, `grep`, `rg`, `find`, `git status/diff/log/show`) run without asking.
+They ask again when the command redirects output to a file, uses `$(...)` or backticks, or carries a flag that writes
+or runs something: `find -delete/-exec/-ok/-fprint`, `rg --pre`, `git diff/log/show --output/--ext-diff`.
+
 ## MCP permissions
 
 MCP tools ask first (permission `mcp`, subject `<server>_<tool>`). Allow a trusted server, or tune single tools, right

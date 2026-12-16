@@ -202,6 +202,10 @@ Key Terminal::parse() {
       take(std::min(i + 1, pending_.size()));
       return {};
     }
+    if (pending_.size() >= 2 && (static_cast<unsigned char>(pending_[1]) < 0x20 || pending_[1] == 127)) {
+      take(1);  // ESC followed by a control char is two keys (esc, then the control), not alt+control
+      return {KeyType::esc};
+    }
     if (pending_.size() >= 2) {
       Key k{KeyType::ch, std::string(1, pending_[1]), 0, true};
       take(2);

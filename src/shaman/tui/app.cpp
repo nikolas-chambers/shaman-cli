@@ -58,6 +58,8 @@ struct MenuEntry {
 struct MenuLevel {
   std::string title;
   std::vector<MenuEntry> items;
+  std::vector<MenuEntry> all_items;
+  std::string filter;
   size_t sel = 0;
 };
 
@@ -765,10 +767,29 @@ class Ui {
     return out;
   }
 
+  void apply_menu_filter() {
+    if (menu_stack_.empty()) return;
+    menu_items_.clear();
+    auto f = str::lower(menu_filter_);
+    std::vector<std::pair<int, MenuEntry>> ranked;
+    for (auto& item : menu_all_items_) {
+      auto label = str::lower(item.label);
+      auto hay = label + " " + str::lower(item.hint);
+      if (!f.empty() && hay.find(f) == std::string::npos) continue;
+      int rank = f.empty() || label.starts_with(f) ? 0 : 1;  // label-prefix beats substring/hint matches
+      ranked.push_back({rank, item});
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    for (auto& [rank, item] : ranked) menu_items_.push_back(item);
+    if (menu_sel_ >= menu_items_.size()) menu_sel_ = menu_items_.empty() ? 0 : menu_items_.size() - 1;
+  }
+
   void push_menu(std::string title, std::vector<MenuEntry> items) {
-    menu_stack_.push_back({menu_title_, menu_items_, menu_sel_});
+    menu_stack_.push_back({menu_title_, menu_items_, menu_all_items_, menu_filter_, menu_sel_});
     menu_title_ = std::move(title);
+    menu_all_items_ = items;
     menu_items_ = std::move(items);
+    menu_filter_.clear();
     menu_sel_ = 0;
   }
 
@@ -778,14 +799,18 @@ class Ui {
     menu_stack_.pop_back();
     menu_title_ = std::move(prev.title);
     menu_items_ = std::move(prev.items);
+    menu_all_items_ = std::move(prev.all_items);
+    menu_filter_ = std::move(prev.filter);
     menu_sel_ = prev.sel;
     return true;
   }
 
   void close_menus() {
     menu_items_.clear();
+    menu_all_items_.clear();
     menu_stack_.clear();
     menu_title_.clear();
+    menu_filter_.clear();
     menu_sel_ = 0;
   }
 
@@ -796,15 +821,30 @@ class Ui {
   }
 
   void refresh_menu() {
+    if (!menu_stack_.empty()) {
+      apply_menu_filter();
+      return;
+    }
     menu_items_.clear();
+    menu_all_items_.clear();
+    menu_filter_.clear();
     menu_sel_ = 0;
     if (input_.empty() || input_[0] != '/' || input_.find(' ') != std::string::npos || input_.find('\n') != std::string::npos) return;
     auto prefix = str::lower(input_.substr(1));
     static const std::vector<std::string> with_submenu = {"models", "sessions", "agents", "effort", "mode", "theme", "export", "revert", "fork"};
     std::map<std::string, std::string> hints;
     for (auto& c : commands_) hints[c.name] = c.description;
+    std::vector<std::pair<int, std::string>> ranked;
     for (auto& name : command_names()) {
-      if (!str::lower(name).starts_with(prefix)) continue;
+      auto lname = str::lower(name);
+      auto hint_for_filter = hints.count(name) ? hints[name] : std::string();
+      int rank = 0;  // name-prefix < name-substring < hint-substring (stable within a rank)
+      if (!prefix.empty() && !lname.starts_with(prefix)) rank = lname.find(prefix) != std::string::npos ? 1 : 2;
+      if (rank == 2 && str::lower(hint_for_filter).find(prefix) == std::string::npos) continue;
+      ranked.push_back({rank, name});
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    for (auto& [rank, name] : ranked) {
       bool sub = std::ranges::find(with_submenu, name) != with_submenu.end();
       auto repl = "/" + name + " ";
       auto hint = hints.count(name) ? hints[name] : (sub ? "list" : "command");
@@ -917,15 +957,23 @@ class Ui {
       }
       return;
     }
-    if (!menu_items_.empty()) {
+    if (!menu_items_.empty() || !menu_stack_.empty()) {
       if (k.type == KeyType::up) menu_sel_ = menu_sel_ == 0 ? 0 : menu_sel_ - 1;
-      else if (k.type == KeyType::down) menu_sel_ = std::min(menu_sel_ + 1, menu_items_.size() - 1);
+      else if (k.type == KeyType::down) menu_sel_ = std::min(menu_sel_ + 1, menu_items_.empty() ? size_t(0) : menu_items_.size() - 1);
       else if (k.type == KeyType::tab) accept_menu(true);
       else if (k.type == KeyType::enter && input_.find(' ') == std::string::npos) {
         if (menu_stack_.empty() && menu_exact()) menu_items_.clear();
         else accept_menu();
       } else if (k.type == KeyType::esc) {
         if (!pop_menu()) menu_items_.clear();
+      } else if (!menu_stack_.empty() && k.type == KeyType::ch) {
+        menu_filter_ += k.text;
+        menu_sel_ = 0;
+        apply_menu_filter();
+        return;
+      } else if (!menu_stack_.empty() && k.type == KeyType::backspace) {
+        if (!menu_filter_.empty()) menu_filter_.pop_back(), menu_sel_ = 0, apply_menu_filter();
+        return;
       } else if (!menu_stack_.empty()) return;
       bool exact_enter = k.type == KeyType::enter && menu_stack_.empty() && menu_exact();
       if (!exact_enter && (k.type == KeyType::up || k.type == KeyType::down || k.type == KeyType::tab || k.type == KeyType::enter || k.type == KeyType::esc)) return;
@@ -1257,8 +1305,14 @@ class Ui {
 
     std::string out;
     if (titled) {
-      auto title = menu_title_ + (menu_stack_.empty() ? "" : " · esc back");
+      auto title = menu_title_ + (menu_stack_.empty() ? "" : " · esc back") +
+                   (menu_filter_.empty() ? "" : " · filter: " + menu_filter_);
       out += std::format("\x1b[{};2H\x1b[2K{}{}{}", input_top - max, DIM, title, R);
+    }
+    if (menu_items_.empty() && titled) {
+      int row = input_top - max + 1;
+      if (row < input_top) out += std::format("\x1b[{};2H\x1b[2K{}  no matches{}", row, DIM, R);
+      return out;
     }
     int row = input_top - max + (titled ? 1 : 0);
     for (size_t b = first; b < blocks.size() && row < input_top; ++b) {
@@ -1319,6 +1373,8 @@ class Ui {
   std::string input_;
   size_t cursor_ = 0;
   std::vector<MenuEntry> menu_items_;
+  std::vector<MenuEntry> menu_all_items_;
+  std::string menu_filter_;
   std::vector<MenuLevel> menu_stack_;
   std::string menu_title_;
   size_t menu_sel_ = 0;

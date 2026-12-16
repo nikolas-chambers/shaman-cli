@@ -38,6 +38,17 @@ def send(data):
 ok = wait_for("shaman")
 send("hello from tui\r")
 ok = ok and wait_for("echo: hello from tui")
+send("/odel")  # substring filter: /models contains "odel"
+ok = ok and wait_for("/models")
+send("\x1b\x15")  # esc (close menu), ctrl-u (clear input)
+send("/odel")  # substring filter again: /model (first) and /models (second)
+ok = ok and wait_for("/models")
+send("\x1b[B")  # down: select /models
+send("\r")  # enter Models submenu (inline menu)
+time.sleep(0.3)
+send("pickle")  # submenu substring filter
+ok = ok and wait_for("big-pickle")
+send("\x1b\x1b\x15")  # esc back (to / menu), esc close, ctrl-u clear
 send("\x10")  # ctrl-p: palette
 ok = ok and wait_for("Commands")
 send("\x1b")  # close palette

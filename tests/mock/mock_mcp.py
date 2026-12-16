@@ -18,6 +18,7 @@ import base64
 import hashlib
 import http.server
 import json
+import os
 import secrets
 import sys
 import urllib.parse
@@ -27,6 +28,29 @@ TOOLS = [
     {"name": "add", "description": "Add two numbers", "inputSchema": {"type": "object", "properties": {"a": {"type": "number"}, "b": {"type": "number"}}}},
     {"name": "fail", "description": "Always fails", "inputSchema": {"type": "object", "properties": {}}},
 ]
+
+MEKO = False
+MEKO_TOOLS = [
+    {"name": "conversation_create", "description": "Create a Meko conversation", "inputSchema": {"type": "object", "properties": {"agent_id": {"type": "string"}, "session_id": {"type": "string"}, "datapack_id": {"type": "string"}, "title": {"type": "string"}}}},
+    {"name": "context_search", "description": "Search Meko context", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "conversation_id": {"type": "string"}, "agent_id": {"type": "string"}, "datapack_id": {"type": "string"}, "limit": {"type": "number"}}}},
+    {"name": "conversation_add_message", "description": "Add a turn to a Meko conversation", "inputSchema": {"type": "object", "properties": {"conversation_id": {"type": "string"}, "input": {"type": "string"}, "output": {"type": "string"}, "agent_id": {"type": "string"}, "seed": {"type": "string"}}}},
+    {"name": "memory_add", "description": "Add a Meko memory", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "conversation_id": {"type": "string"}, "agent_id": {"type": "string"}}}},
+    {"name": "track_token_usage", "description": "Track token usage", "inputSchema": {"type": "object", "properties": {"conversation_id": {"type": "string"}, "name": {"type": "string"}, "input_tokens": {"type": "number"}, "output_tokens": {"type": "number"}, "total_tokens": {"type": "number"}, "model": {"type": "string"}}}},
+    {"name": "datapack_list", "description": "List Meko datapacks", "inputSchema": {"type": "object", "properties": {}}},
+]
+
+
+def record(tool, args):
+    path = os.environ.get("MOCK_MEKO_STATE")
+    if path:
+        with open(path, "a") as f:
+            f.write(json.dumps({"tool": tool, "args": args}) + "\n")
+
+
+def meko_reply(msg_id, payload):
+    return {"jsonrpc": "2.0", "id": msg_id,
+            "result": {"content": [{"type": "text", "text": json.dumps(payload)}],
+                       "structuredContent": {"result": payload}}}
 
 
 def handle(msg):
@@ -40,9 +64,26 @@ def handle(msg):
                   "capabilities": {"tools": {}, "prompts": {}, "resources": {}},
                   "serverInfo": {"name": "mock-mcp", "version": "1.0"}}
     elif method == "tools/list":
-        result = {"tools": TOOLS}
+        result = {"tools": MEKO_TOOLS if MEKO else TOOLS}
     elif method == "tools/call":
         name, args = params.get("name"), params.get("arguments") or {}
+        if MEKO:
+            record(name, args)
+            if name == "conversation_create":
+                return meko_reply(msg["id"], {"id": "conv-test", "agent_id": args.get("agent_id", "shaman")})
+            if name == "context_search":
+                return meko_reply(msg["id"], {"results": {"memory": [{"memory": "MEKO_SHARED_FACT: deploys use pnpm and run ctest", "score": 0.9}],
+                                                           "knowledge_base": [], "conversation": {"hits": []}},
+                                               "token_savings": 123})
+            if name == "conversation_add_message":
+                return meko_reply(msg["id"], {"status": "accepted", "message_id": "msg-test", "conversation_id": args.get("conversation_id", "")})
+            if name == "memory_add":
+                return meko_reply(msg["id"], {"results": [{"id": "mem-test", "memory": args.get("text", "")}]})
+            if name == "track_token_usage":
+                return meko_reply(msg["id"], {"status": "accepted", "conversation_id": args.get("conversation_id", "")})
+            if name == "datapack_list":
+                return meko_reply(msg["id"], [{"datapack_id": "dp-test", "datapack_name": "default"}])
+            return {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": "unknown tool"}}
         if name == "echo":
             result = {"content": [{"type": "text", "text": "echo: " + str(args.get("text", ""))}]}
         elif name == "add":
@@ -182,7 +223,9 @@ if __name__ == "__main__":
     p.add_argument("--http", type=int)
     p.add_argument("--oauth", action="store_true")
     p.add_argument("--sse", action="store_true")
+    p.add_argument("--meko", action="store_true", help="serve Meko-shaped context/memory tools")
     a = p.parse_args()
+    globals()["MEKO"] = a.meko
     if a.http is not None:
         serve_http(a.http, a.oauth, a.sse)
     else:

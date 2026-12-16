@@ -23,6 +23,27 @@ struct McpServerConfig {
   int timeout_ms = 60'000;
 };
 
+// A shared/context memory backend consulted automatically by the runner.
+// `type: "mcp"` uses an `mcp` server's search/add tools (for example Meko's
+// context_search / memory_add / conversation_* tools). Other MCP context
+// engines can use the same shape with renamed tools.
+struct MemoryProviderConfig {
+  std::string type = "mcp";
+  std::string server = "meko";
+  std::string datapack_id;                        // empty = provider default datapack
+  std::string agent_id = "shaman";
+  std::string search_tool = "context_search";
+  std::string add_tool = "memory_add";
+  std::string create_tool = "conversation_create";
+  std::string capture_tool = "conversation_add_message";
+  std::string track_tool = "track_token_usage";
+  bool retrieve = true;
+  bool capture = true;
+  bool track_usage = true;
+  int limit = 5;
+  int token_budget = 4000;
+};
+
 // Effective configuration after merging every layer, lowest priority first:
 //   1. built-in defaults
 //   2. $XDG_CONFIG_HOME/shaman/shaman.json(c)
@@ -45,6 +66,7 @@ struct Config {
   Json provider = Json::object();  // reserved for key-based providers
   std::vector<std::string> instructions;
   std::map<std::string, McpServerConfig> mcp;
+  std::vector<MemoryProviderConfig> memory_providers;
 
   Json raw = Json::object();         // merged document, for `shaman debug config`
   std::vector<fs::path> sources;     // files that contributed, in order

@@ -224,6 +224,15 @@ std::optional<Mode> parse_mode(std::string_view s) {
   return std::nullopt;
 }
 
+bool Gate::denied(const Request& req) {
+  auto action = req.permission == "bash" ? rules_.evaluate_shell(req.permission, req.subject)
+                                         : rules_.evaluate(req.permission, req.subject);
+  if (action == Action::deny) return true;
+  if (hook_)
+    if (auto a = hook_(req); a && *a == Action::deny) return true;
+  return false;
+}
+
 bool Gate::check(const Request& req) {
   if (hook_)
     if (auto a = hook_(req)) {

@@ -54,6 +54,21 @@ TEST(config_substitution) {
   CHECK_EQ(j["nested"]["b"].get<std::string>(), std::string(""));
 }
 
+TEST(memory_provider_config) {
+  auto cfg = Config::from_json({{"memoryProviders", Json::array({Json{{"server", "meko"},
+                                                                      {"datapackId", "dp-test"},
+                                                                      {"agentId", "shaman"},
+                                                                      {"tokenBudget", 1234},
+                                                                      {"capture", false}}})}});
+  CHECK(cfg.has_value());
+  CHECK_EQ(cfg->memory_providers.size(), size_t(1));
+  CHECK_EQ(cfg->memory_providers[0].server, std::string("meko"));
+  CHECK_EQ(cfg->memory_providers[0].datapack_id, std::string("dp-test"));
+  CHECK_EQ(cfg->memory_providers[0].token_budget, 1234);
+  CHECK(!cfg->memory_providers[0].capture);
+  CHECK_EQ(cfg->memory_providers[0].search_tool, std::string("context_search"));
+}
+
 TEST(args) {
   const char* argv[] = {"shaman", "run", "-m", "opencode/x", "--debug=http", "--yolo", "fix", "it"};
   auto a = cli::parse_args(8, const_cast<char**>(argv), {"yolo", "debug"}, {{"m", "model"}});

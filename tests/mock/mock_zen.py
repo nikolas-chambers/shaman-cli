@@ -121,6 +121,7 @@ def make_handler(args):
             messages = body.get("messages", [])
             last = messages[-1] if messages else {"role": "user", "content": ""}
             prompt = last_user_text(messages)
+            all_user_text = " ".join(last_user_text([m]) for m in messages if m.get("role") == "user")
             usage = {"prompt_tokens": 100, "completion_tokens": 10}
 
             script = next((v for k, v in args.script.items() if k in prompt), None)
@@ -171,6 +172,9 @@ def make_handler(args):
                 # "call <tool> <json args>" invokes any tool, e.g. call mock_echo {"text": "hi"}
                 name, _, raw = prompt[5:].partition(" ")
                 tool_call(name, json.loads(raw or "{}"))
+            elif "MEKO_SHARED_FACT" in all_user_text:
+                event({"content": "shared memory: MEKO_SHARED_FACT"})
+                event(finish="stop", usage=usage)
             elif prompt.startswith("image"):
                 has_image = any(isinstance(m.get("content"), list) and any(p.get("type") == "image_url" for p in m["content"])
                                 for m in messages)

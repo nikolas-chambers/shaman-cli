@@ -27,6 +27,8 @@ class Client {
  public:
   static Result<std::shared_ptr<Client>> connect(const std::string& name, const McpServerConfig& cfg);
   Result<Json> call(const std::string& method, const Json& params);
+  // Call one MCP tool and return its structured payload (or parsed text content).
+  Result<Json> call_tool(const std::string& name, const Json& arguments);
   Result<std::vector<Json>> list_tools();
   Result<std::vector<Json>> list_prompts();    // [] when the server has no prompts
   Result<std::vector<Json>> list_resources();  // [] when the server has no resources

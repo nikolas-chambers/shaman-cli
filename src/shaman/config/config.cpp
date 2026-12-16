@@ -1,5 +1,6 @@
 #include "shaman/config/config.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <regex>
@@ -234,6 +235,56 @@ Result<Config> Config::from_json(const Json& j) {
       s.enabled = m.value("enabled", true);
       s.timeout_ms = m.value("timeout", s.timeout_ms);
       c.mcp[name] = std::move(s);
+    }
+    auto providers = j.value("memoryProviders", Json::array());
+    if (providers.is_array())
+      for (auto& item : providers) {
+        MemoryProviderConfig p;
+        if (item.is_string()) {
+          p.server = item.get<std::string>();
+        } else if (item.is_object()) {
+          auto str = [&](const char* a, const char* b, std::string& out) {
+            if (item.contains(a) && item[a].is_string()) out = item[a].get<std::string>();
+            else if (item.contains(b) && item[b].is_string()) out = item[b].get<std::string>();
+          };
+          auto boolean = [&](const char* a, const char* b, bool& out) {
+            if (item.contains(a) && item[a].is_boolean()) out = item[a].get<bool>();
+            else if (item.contains(b) && item[b].is_boolean()) out = item[b].get<bool>();
+          };
+          auto integer = [&](const char* a, const char* b, int& out) {
+            if (item.contains(a) && item[a].is_number_integer()) out = item[a].get<int>();
+            else if (item.contains(b) && item[b].is_number_integer()) out = item[b].get<int>();
+          };
+          str("type", "type", p.type);
+          str("server", "server", p.server);
+          str("datapackId", "datapack_id", p.datapack_id);
+          str("agentId", "agent_id", p.agent_id);
+          str("searchTool", "search_tool", p.search_tool);
+          str("addTool", "add_tool", p.add_tool);
+          str("createTool", "create_tool", p.create_tool);
+          str("captureTool", "capture_tool", p.capture_tool);
+          str("trackTool", "track_tool", p.track_tool);
+          boolean("retrieve", "retrieve", p.retrieve);
+          boolean("capture", "capture", p.capture);
+          boolean("trackUsage", "track_usage", p.track_usage);
+          integer("limit", "limit", p.limit);
+          integer("tokenBudget", "token_budget", p.token_budget);
+        } else {
+          continue;
+        }
+        if (p.type != "mcp" || p.server.empty()) continue;
+        p.limit = std::clamp(p.limit, 1, 50);
+        p.token_budget = std::clamp(p.token_budget, 0, 32'000);
+        c.memory_providers.push_back(std::move(p));
+      }
+    else if (providers.is_object()) {
+      // Single-object shorthand: { "server": "meko", ... }
+      MemoryProviderConfig p;
+      if (providers.value("server", std::string("meko")) == "meko") {
+        p.datapack_id = providers.value("datapackId", providers.value("datapack_id", std::string()));
+        p.agent_id = providers.value("agentId", providers.value("agent_id", p.agent_id));
+        c.memory_providers.push_back(p);
+      }
     }
   } catch (const Json::exception& e) {
     return fail(std::string("invalid config: ") + e.what());

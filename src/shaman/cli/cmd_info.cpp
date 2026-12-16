@@ -85,7 +85,7 @@ static std::string read_secret() {
 int cmd_auth(App& app, const Args& args) {
   auto& pos = args.positional;
   auto sub = pos.size() > 1 ? pos[1] : "list";
-  if (sub == "list" || sub == "ls") {
+  if (sub == "list" || sub == "ls" || sub == "status") {
     for (auto& p : app.providers->providers()) {
       auto k = app.providers->key(p);
       std::cout << std::format("  {:<12} {}\n", p.id, k.source.empty() ? "-" : k.source);
@@ -324,6 +324,198 @@ int cmd_search(App& app, const Args& args) {
 int cmd_mcp(App& app, const Args& args) {
   auto& pos = args.positional;
   auto sub = pos.size() > 1 ? pos[1] : "list";
+  if (sub == "add" || sub == "setup") {
+    if (pos.size() < 3) return std::cerr << "usage: shaman mcp add <name> [url] [--write] [--datapack ID]\n", 2;
+    std::string name = pos[2];
+    std::string url = args.get("url").value_or(pos.size() > 3 ? pos[3] : "");
+    bool meko = name == "meko";
+    if (url.empty() && meko) url = "https://mcp.mekodata.ai/mcp";
+    if (url.empty()) return std::cerr << "usage: shaman mcp add <name> <url> [--write]\n", 2;
+    Json server = {{"url", url}};
+    Json snippet = {{"mcp", Json{{name, server}}}};
+    Json provider;
+    if (meko) {
+      auto env_name = args.get("api-key-env").value_or("MEKO_API_KEY");
+      snippet["mcp"][name]["headers"] = {{"Authorization", "Bearer {env:" + env_name + "}"},
+                                         {"User-Agent", "meko-mcp-installer/1.0"}};
+      provider = {{"server", name},
+                  {"datapackId", args.get("datapack").value_or("")},
+                  {"agentId", "shaman"},
+                  {"retrieve", !args.has("no-retrieve")},
+                  {"capture", !args.has("no-capture")},
+                  {"tokenBudget", 4000}};
+      snippet["memoryProviders"] = Json::array({provider});
+    }
+    if (meko && args.has("write")) {
+      Json expanded_pre = snippet;
+      substitute(expanded_pre, paths::config_dir());
+      McpServerConfig pre;
+      pre.type = "remote";
+      pre.url = url;
+      if (expanded_pre["mcp"][name].contains("headers"))
+        for (auto& [k, v] : expanded_pre["mcp"][name]["headers"].items())
+          if (v.is_string()) pre.headers[k] = v.get<std::string>();
+      auto client = mcp::Client::connect(name, pre);
+      if (!client) return std::cerr << "Meko verification failed; config not written: " << client.error().message << "\n", 1;
+      if (auto tools = (*client)->list_tools(); !tools)
+        return std::cerr << "Meko verification failed; config not written: " << tools.error().message << "\n", 1;
+      std::vector<std::pair<std::string, std::string>> packs;
+      if (auto listed = (*client)->call_tool("datapack_list", Json::object()); listed) {
+        Json arr = listed->is_array() ? *listed
+                   : listed->contains("datapacks") && (*listed)["datapacks"].is_array() ? (*listed)["datapacks"] : Json::array();
+        for (auto& item : arr) {
+          if (!item.is_object()) continue;
+          auto id = item.value("datapack_id", item.value("id", std::string()));
+          auto nm = item.value("datapack_name", item.value("name", id));
+          if (!id.empty()) packs.emplace_back(id, nm);
+        }
+      }
+      std::string wanted = args.get("datapack").value_or("");
+      std::string selected;
+      if (!wanted.empty()) {
+        selected = wanted;
+        if (!packs.empty()) {
+          bool found = false;
+          for (auto& [id, nm] : packs)
+            if (id == wanted || nm == wanted) { selected = id; found = true; break; }
+          if (!found) return std::cerr << "datapack not found: " << wanted << "\n", 1;
+        }
+      } else if (packs.size() == 1) {
+        selected = packs[0].first;
+      } else if (packs.empty()) {
+        return std::cerr << "no datapacks visible; create one in Meko, then re-run\n", 1;
+      } else {
+#ifdef _WIN32
+        bool tty = false;
+#else
+        bool tty = isatty(0);
+#endif
+        std::cout << "Multiple Meko datapacks visible:\n";
+        for (size_t i = 0; i < packs.size(); ++i)
+          std::cout << "  " << i + 1 << ". " << packs[i].first << "  " << packs[i].second << "\n";
+        if (!tty) return std::cerr << "re-run with --datapack <id-or-name>\n", 2;
+        std::cout << "Select a datapack (number, id, or name): " << std::flush;
+        std::string choice;
+        if (!std::getline(std::cin, choice)) return 2;
+        choice = str::trim(choice);
+        bool numeric = !choice.empty() && std::ranges::all_of(choice, [](unsigned char c) { return std::isdigit(c); });
+        if (numeric && choice.size() <= 9) {
+          size_t n = std::stoul(choice);
+          if (n >= 1 && n <= packs.size()) selected = packs[n - 1].first;
+        }
+        if (selected.empty())
+          for (auto& [id, nm] : packs)
+            if (id == choice || nm == choice) { selected = id; break; }
+        if (selected.empty()) return std::cerr << "invalid datapack selection\n", 2;
+      }
+      provider["datapackId"] = selected;
+      snippet["memoryProviders"][0] = provider;
+      std::cout << "selected datapack: " << selected << "\n";
+    }
+    if (!args.has("write")) {
+      std::cout << snippet.dump(2) << "\n";
+      std::cout << "Re-run with --write to install this into " << (paths::config_dir() / "shaman.json").string() << "\n";
+      return 0;
+    }
+    auto target = paths::config_dir() / "shaman.json";
+    Json root = Json::object();
+    std::error_code ec;
+    if (fs::is_regular_file(target, ec)) {
+      std::ifstream in(target);
+      std::stringstream ss;
+      ss << in.rdbuf();
+      auto parsed = parse_jsonc(ss.str());
+      if (!parsed) return std::cerr << "cannot update " << target.string() << ": " << parsed.error().message << "\n", 1;
+      if (!parsed->is_object()) return std::cerr << target.string() << " is not a JSON object; refusing to overwrite\n", 1;
+      root = std::move(*parsed);
+      auto backup = target;
+      backup += ".bak";
+      fs::copy_file(target, backup, fs::copy_options::overwrite_existing, ec);
+    }
+    if (!root.contains("mcp") || !root["mcp"].is_object()) root["mcp"] = Json::object();
+    root["mcp"][name] = snippet["mcp"][name];
+    if (meko) {
+      if (!root.contains("memoryProviders") || !root["memoryProviders"].is_array()) root["memoryProviders"] = Json::array();
+      auto& arr = root["memoryProviders"];
+      arr.erase(std::remove_if(arr.begin(), arr.end(),
+                                 [&](const Json& p) { return p.is_object() && p.value("server", "") == name; }),
+                arr.end());
+      arr.push_back(provider);
+    }
+    fs::create_directories(target.parent_path(), ec);
+    std::ofstream out(target, std::ios::trunc);
+    if (!out) return std::cerr << "cannot write " << target.string() << "\n", 1;
+    out << root.dump(2) << "\n";
+    if (!out) return std::cerr << "cannot write " << target.string() << "\n", 1;
+    std::cout << "wrote " << target.string() << "\n";
+    Json expanded = snippet;
+    substitute(expanded, paths::config_dir());
+    McpServerConfig cfg;
+    cfg.type = "remote";
+    cfg.url = url;
+    if (expanded["mcp"][name].contains("headers"))
+      for (auto& [k, v] : expanded["mcp"][name]["headers"].items())
+        if (v.is_string()) cfg.headers[k] = v.get<std::string>();
+    auto client = mcp::Client::connect(name, cfg);
+    if (!client) {
+      std::cerr << "config written, but verification failed: " << client.error().message << "\n";
+      return 1;
+    }
+    auto tools = (*client)->list_tools();
+    std::cout << "connected: " << (tools ? std::to_string(tools->size()) : std::string("?")) << " tools\n";
+    if (meko) {
+      if (auto packs = (*client)->call_tool("datapack_list", Json::object()); packs && packs->is_array())
+        std::cout << "datapacks: " << packs->size() << "\n";
+    }
+    return 0;
+  }
+  if (sub == "remove") {
+    if (pos.size() < 3) return std::cerr << "usage: shaman mcp remove <name> [--write]\n", 2;
+    std::string name = pos[2];
+    auto target = paths::config_dir() / "shaman.json";
+    std::error_code ec;
+    if (!fs::is_regular_file(target, ec)) return std::cerr << "no user config at " << target.string() << "\n", 1;
+    std::ifstream in(target);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    auto parsed = parse_jsonc(ss.str());
+    if (!parsed) return std::cerr << "cannot update " << target.string() << ": " << parsed.error().message << "\n", 1;
+    if (!parsed->is_object()) return std::cerr << target.string() << " is not a JSON object; refusing to overwrite\n", 1;
+    Json root = std::move(*parsed);
+    bool found = root.contains("mcp") && root["mcp"].is_object() && root["mcp"].contains(name);
+    if (root.contains("memoryProviders")) {
+      auto& mp = root["memoryProviders"];
+      if (mp.is_array())
+        for (auto& e : mp)
+          if (e.is_object() && e.value("server", "") == name) found = true;
+      else if (mp.is_object() && mp.value("server", "") == name)
+        found = true;
+    }
+    if (!found) return std::cerr << "no MCP server or memory provider named " << name << " in " << target.string() << "\n", 1;
+    if (!args.has("write")) {
+      std::cout << "would remove " << name << " from " << target.string() << " (re-run with --write)\n";
+      return 0;
+    }
+    auto backup = target;
+    backup += ".bak";
+    fs::copy_file(target, backup, fs::copy_options::overwrite_existing, ec);
+    if (root.contains("mcp") && root["mcp"].is_object()) root["mcp"].erase(name);
+    if (root.contains("memoryProviders")) {
+      auto& mp = root["memoryProviders"];
+      if (mp.is_array())
+        mp.erase(std::remove_if(mp.begin(), mp.end(),
+                                [&](const Json& e) { return e.is_object() && e.value("server", "") == name; }),
+                 mp.end());
+      else if (mp.is_object() && mp.value("server", "") == name)
+        root.erase("memoryProviders");
+    }
+    std::ofstream out(target, std::ios::trunc);
+    if (!out) return std::cerr << "cannot write " << target.string() << "\n", 1;
+    out << root.dump(2) << "\n";
+    if (!out) return std::cerr << "cannot write " << target.string() << "\n", 1;
+    std::cout << "removed " << name << " from " << target.string() << "\n";
+    return 0;
+  }
   if (sub == "serve") return mcp::serve(app.config, app.root, app.tools, args.has("yolo"));
   if (sub == "list" || sub == "ls") {
     if (app.config.mcp.empty()) std::cout << "no MCP servers configured (see README: Config)\n";
@@ -336,6 +528,13 @@ int cmd_mcp(App& app, const Args& args) {
         if (auto tools = (*client)->list_tools()) status += std::format(", {} tools", tools->size());
       std::cout << std::format("  {:<14} {:<7} {}\n    {}{}\n", name, cfg.type, where, status, state.empty() ? "" : " · " + state);
     }
+    if (!app.config.memory_providers.empty()) {
+      std::cout << "shared memory:\n";
+      for (auto& p : app.config.memory_providers)
+        std::cout << std::format("  {:<14} datapack={} retrieve={} capture={} budget={}\n", p.server,
+                                 p.datapack_id.empty() ? "(default)" : p.datapack_id, p.retrieve ? "on" : "off",
+                                 p.capture ? "on" : "off", p.token_budget);
+    }
     return 0;
   }
   if ((sub == "auth" || sub == "logout") && pos.size() > 2) {
@@ -346,7 +545,7 @@ int cmd_mcp(App& app, const Args& args) {
     std::cout << (sub == "auth" ? "Logged in to " : "Logged out of ") << pos[2] << "\n";
     return 0;
   }
-  return std::cerr << "usage: shaman mcp list|auth <name>|logout <name>|serve\n", 2;
+  return std::cerr << "usage: shaman mcp list|status|add <name> [url] [--write]|remove <name> [--write]|auth <name>|logout <name>|serve\n", 2;
 }
 
 int cmd_plugins(App& app, const Args&) {

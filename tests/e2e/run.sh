@@ -186,6 +186,9 @@ check "mcp resources list"   "memo://answer"              "$shaman" run --yolo '
 check "mcp server permission" "tool said: 3"             env SHAMAN_CONFIG_CONTENT='{"mcp":{"mock":{"command":["python3","'"$repo"'/tests/mock/mock_mcp.py"],"permission":{"*":"allow","fail":"deny"}}}}' "$shaman" run 'call mock_add {"a":1,"b":2}'
 check "mcp tool deny beats yolo" "permission denied"       env SHAMAN_CONFIG_CONTENT='{"mcp":{"mock":{"command":["python3","'"$repo"'/tests/mock/mock_mcp.py"],"permission":{"*":"allow","fail":"deny"}}}}' "$shaman" run --yolo 'call mock_fail {}'
 check "mcp resource read"    "tool said: the resource says 42" "$shaman" run --yolo 'call mcp_resources {"uri":"memo://answer"}'
+check "meko shared memory"   "MEKO_SHARED_FACT"           env MOCK_MEKO_STATE="$tmp/meko-state.jsonl" SHAMAN_CONFIG_CONTENT='{"mcp":{"meko":{"command":["python3","'"$repo"'/tests/mock/mock_mcp.py","--meko"]}},"memoryProviders":[{"server":"meko"}]}' "$shaman" run --yolo "what did we decide about deployment?"
+check "meko conversation capture" "conversation_add_message" bash -c "grep -q conversation_add_message '$tmp/meko-state.jsonl' && echo conversation_add_message"
+check "meko memory search tool" "shared-memory" env SHAMAN_CONFIG_CONTENT='{"mcp":{"meko":{"command":["python3","'"$repo"'/tests/mock/mock_mcp.py","--meko"]}},"memoryProviders":[{"server":"meko"}]}' "$shaman" run --yolo 'call memory {"action":"search","text":"deployment"}'
 unset SHAMAN_CONFIG_CONTENT
 
 start_mcp() {  # start_mcp <name> [flags] -> sets $mcp_url
@@ -204,6 +207,15 @@ check "mcp oauth required"   "unauthorised"               "$shaman" mcp list
 check "mcp oauth login"      "Logged in to secure"        env SHAMAN_OPEN="curl -s -L -o /dev/null" "$shaman" mcp auth secure
 check "mcp oauth tool"       "tool said: 5"               "$shaman" run --yolo 'call secure_add {"a":2,"b":3}'
 check "mcp logout"           "Logged out of secure"       "$shaman" mcp logout secure
+unset SHAMAN_CONFIG_CONTENT
+export MOCK_MEKO_STATE="$tmp/meko-state.jsonl"
+start_mcp mekohttp --meko
+check "mcp add meko writes config" "connected: 6 tools"   env MEKO_API_KEY=test "$shaman" mcp add meko "$mcp_url" --write
+check "meko setup config enables memory" "dp-test" bash -c "grep -q memoryProviders '$SHAMAN_HOME/config/shaman.json' && grep -q dp-test '$SHAMAN_HOME/config/shaman.json' && echo dp-test"
+check "mcp remove meko dry run" "would remove" "$shaman" mcp remove meko
+check "mcp remove meko writes" "removed meko" "$shaman" mcp remove meko --write
+check "meko setup removed" "removed" bash -c "! grep -q '\"server\": \"meko\"' '$SHAMAN_HOME/config/shaman.json' && echo removed"
+rm -f "$SHAMAN_HOME/config/shaman.json" "$SHAMAN_HOME/config/shaman.json.bak"
 unset SHAMAN_CONFIG_CONTENT
 
 check "accept edits mode"    "Create accepted.txt"       "$shaman" run --mode acceptEdits 'call write {"filePath":"accepted.txt","content":"x"}'

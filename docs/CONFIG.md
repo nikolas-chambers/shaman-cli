@@ -42,8 +42,15 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
   "mcp": {
     "fs":   { "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."], "environment": {} },
     "docs": { "url": "https://example.com/mcp", "headers": { "X-Team": "core" } },   // OAuth when the server asks
+    "meko": { "url": "https://mcp.mekodata.ai/mcp", "headers": { "Authorization": "Bearer {env:MEKO_API_KEY}", "User-Agent": "meko-mcp-installer/1.0" } },
     "old":  { "command": ["legacy-server"], "enabled": false }
   },
+
+  // Optional shared-memory providers consulted automatically before each turn.
+  // Any MCP context server can be used by renaming the server/tools below.
+  "memoryProviders": [
+    { "server": "meko", "datapackId": "", "agentId": "shaman", "retrieve": true, "capture": true, "tokenBudget": 4000 }
+  ],
 
   "lsp": { "timeout": 3000, "servers": { "zls": { "command": ["zls"], "extensions": [".zig"] }, "pyright": { "disabled": true } } },
   "formatter": { "ruff": false, "mine": { "command": ["my-fmt", "$FILE"], "extensions": [".foo"] } },   // or false
@@ -84,6 +91,22 @@ Environment variables that change behaviour: `TAVILY_API_KEY`, `EXA_API_KEY` or 
 
 Project memory: the `memory` tool writes `.shaman/MEMORY.md`, which is added to every session's system prompt. Edit
 or delete it by hand any time.
+
+Shared memory providers (`memoryProviders`) are opt-in. Run `shaman mcp add meko` to print the Meko config
+snippet, or `shaman mcp add meko --write` to merge it into your user config, back up any existing file, verify the
+endpoint, and pin the sole visible datapack (or use `--datapack <id-or-name>`; with several visible datapacks it
+prompts on a TTY or lists them for selection). `shaman mcp remove meko --write` removes that server/provider entry,
+and `shaman mcp status` lists configured shared-memory providers. See [examples/meko](../examples/meko/README.md).
+Each entry names an MCP server already configured under `mcp` and defaults to Meko's `context_search` /
+`memory_add` / `conversation_create` / `conversation_add_message` / `track_token_usage` tools, with
+`datapackId` empty meaning the provider's default datapack. Before a top-level turn, shaman searches the provider
+and injects bounded, cited results as untrusted external context; after a successful turn it captures the exchange
+and token usage (Meko extracts durable memories server-side), explicit local `memory add` calls also write to
+configured providers, and `memory action=search` queries them directly. Explicit `deny` permission rules for the
+MCP tools still suppress automatic calls; provider failures never block the turn. Local memory and repository
+instructions remain available offline. The bundled `shared-memory` skill teaches the model when to search/save
+explicitly. For Meko, create an API key in the portal and set `MEKO_API_KEY`, or use `shaman mcp auth meko` when
+the endpoint offers OAuth.
 
 ## MCP permissions
 

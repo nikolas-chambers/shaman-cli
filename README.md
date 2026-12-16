@@ -95,7 +95,7 @@ schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](do
 | `shaman serve` / `web` | HTTP API and web UI ([docs/SERVER.md](docs/SERVER.md)); `shaman-desktop` is the same UI in a window; `--pair` shows a QR code to open it on your phone |
 | `shaman acp` | Agent Client Protocol, for Zed and other editors |
 | VS Code | the Shaman extension ([editors/vscode](editors/vscode)): chat in the sidebar, send a selection or file |
-| `shaman mcp list\|auth\|serve` | MCP servers (stdio, HTTP, OAuth); `serve` exposes shaman's tools over MCP |
+| `shaman mcp list\|auth\|serve` | MCP servers (stdio, HTTP, OAuth), optional shared-memory providers (e.g. Meko); `serve` exposes shaman's tools over MCP |
 | `shaman github install` | `/shaman` comments on issues and PRs via GitHub Actions |
 | `shaman export\|import\|share\|stats\|search\|usage\|fork\|session` | Sessions as Markdown/JSON/HTML (sanitized export), archive/unarchive, search, shared budget counters |
 | `shaman worktree <name>` | Work in an isolated git worktree on its own branch |

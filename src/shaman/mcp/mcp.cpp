@@ -201,6 +201,31 @@ Result<Json> Client::call(const std::string& method, const Json& params) {
   return reply->value("result", Json::object());
 }
 
+Result<Json> Client::call_tool(const std::string& name, const Json& arguments) {
+  auto r = call("tools/call", {{"name", name}, {"arguments", arguments}});
+  if (!r) return std::unexpected(r.error());
+  std::string text;
+  for (auto& c : r->value("content", Json::array()))
+    if (c.is_object() && c.value("type", "") == "text") text += c.value("text", "") + "\n";
+  if (r->value("isError", false)) {
+    auto msg = str::trim(text);
+    if (msg.empty() && r->contains("structuredContent")) msg = (*r)["structuredContent"].dump();
+    return fail("mcp " + name_ + " tool " + name + " failed" + (msg.empty() ? "" : ": " + msg.substr(0, 300)));
+  }
+  if (r->contains("structuredContent")) {
+    auto sc = (*r)["structuredContent"];
+    if (sc.is_object() && sc.contains("result")) return sc["result"];
+    return sc;
+  }
+  auto trimmed = str::trim(text);
+  if (trimmed.empty()) return Json::object();
+  try {
+    return Json::parse(trimmed);
+  } catch (...) {
+    return Json(trimmed);
+  }
+}
+
 Result<std::vector<Json>> Client::list_all(const std::string& method, const std::string& key) {
   std::vector<Json> all;
   Json params = Json::object();

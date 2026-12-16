@@ -37,7 +37,7 @@ std::vector<command::Command> App::commands() const {
 session::Services App::services(permission::Asker asker, std::atomic<bool>* cancel, bool allow_all,
                                 std::function<Result<std::string>(const tool::Question&)> question) {
   session::Services s{root, &config, providers.get(), agents.get(), &tools, store.get(), std::move(asker), cancel, allow_all,
-                      lsp.get(), &plugins, std::move(question), nullptr, usage.get()};
+                      lsp.get(), &plugins, std::move(question), nullptr, usage.get(), &mcp};
   if (!hooks.empty()) s.hooks = &hooks;
   return s;
 }

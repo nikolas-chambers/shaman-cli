@@ -22,6 +22,7 @@
 #include "shaman/usage/usage.hpp"
 
 namespace shaman::hooks { class Hooks; }
+namespace shaman::mcp { class Client; }
 
 namespace shaman::session {
 
@@ -57,6 +58,7 @@ struct Services {
   std::function<Result<std::string>(const tool::Question&)> question;  // optional: the question tool
   const hooks::Hooks* hooks = nullptr;  // optional: user shell hooks (config "hooks")
   usage::Tracker* usage = nullptr;      // optional: per-model rate/token budgets
+  const std::vector<std::shared_ptr<mcp::Client>>* mcp_clients = nullptr;  // optional: shared-memory MCP providers
 };
 
 // How much of the context window to use, from config "context" and the model's own "context" options:

@@ -415,12 +415,12 @@ class Memory final : public Tool {
   std::string description() const override {
     return "Project memory that persists across sessions (.shaman/MEMORY.md, loaded into every session). Save facts "
            "worth remembering: build/test commands, conventions, decisions, gotchas, user preferences. action: view, "
-           "add (append one note), or replace (rewrite the whole file, to reorganise or remove stale notes). Keep notes "
+           "search (query configured shared-memory providers), add (append one note), or replace (rewrite the whole file, to reorganise or remove stale notes). Keep notes "
            "short and factual; never store secrets.";
   }
   Json schema() const override {
     return {{"type", "object"},
-            {"properties", {{"action", {{"type", "string"}, {"enum", {"view", "add", "replace"}}}}, {"text", {{"type", "string"}}}}},
+            {"properties", {{"action", {{"type", "string"}, {"enum", {"view", "search", "add", "replace"}}}}, {"text", {{"type", "string"}}}}},
             {"required", {"action"}}};
   }
   Output run(const Json& in, Context& ctx) override {
@@ -428,6 +428,7 @@ class Memory final : public Tool {
     auto action = in.value("action", "view");
     auto current = read_all(path).value_or("");
     if (action == "view") return {current.empty() ? "(memory is empty)" : current, false, "Memory"};
+    if (action == "search") return error("shared-memory search needs the session runner (no provider configured here)");
     auto text = str::trim(in.value("text", ""));
     if (text.empty()) return error("text is required");
     if (!ctx.permit("memory", action, "Update project memory (.shaman/MEMORY.md)")) return error("permission denied");

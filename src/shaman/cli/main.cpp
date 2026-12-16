@@ -59,6 +59,8 @@ commands:
   stats [--days N]          token, cost and tool usage
   usage [provider/model]    shared rate/token budget counters for a model
   mcp list                  MCP servers and their status
+  mcp add <name> [url]      print (or --write) MCP config; `mcp add meko` defaults to Meko Cloud
+  mcp remove <name>         print (or --write) removal of a user-config MCP server/provider
   mcp auth <name>           log in to an OAuth-protected MCP server
   mcp logout <name>         forget MCP tokens
   mcp serve                 expose shaman's tools as an MCP server
@@ -135,7 +137,8 @@ Options options_from(const Args& args) {
 int main(int argc, char** argv) {
   auto args = parse_args(argc, argv,
                          {"continue", "yolo", "reasoning", "no-mcp", "help", "version", "refresh", "debug", "plain",
-                          "all", "check", "dry-run", "verbose", "pair"},
+                          "all", "check", "dry-run", "verbose", "pair", "write", "no-capture", "no-retrieve",
+                          "sanitize", "redact"},
                          {{"m", "model"}, {"a", "agent"}, {"c", "continue"}, {"s", "session"}, {"h", "help"},
                           {"v", "version"}, {"f", "file"}, {"o", "output"}});
 

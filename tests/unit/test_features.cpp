@@ -7,6 +7,7 @@
 #include "shaman/mcp/oauth.hpp"
 #include "shaman/provider/anthropic.hpp"
 #include "shaman/session/archive.hpp"
+#include "shaman/session/context_provider.hpp"
 #include "shaman/session/runner.hpp"
 #include "shaman/tool/builtin/patch.hpp"
 #include "shaman/tui/markdown.hpp"
@@ -116,6 +117,20 @@ TEST(archive_roundtrip) {
   std::vector<llm::Message> secret{llm::Message::user("sk-proj-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")};
   auto md_s = session::export_markdown(info, secret, true);
   CHECK(md_s.find("REDACTED") != std::string::npos);
+}
+
+TEST(context_provider_format) {
+  auto payload = Json::parse(R"({"results":{"memory":[{"memory":"MEKO_FACT use pnpm","score":0.9}],
+                                   "knowledge_base":[{"chunk_text":"runbook steps"}],
+                                   "conversation":{"hits":[{"text":"past fix"}]}},"token_savings":123})");
+  auto out = context::format_mcp_result(payload, "meko", 400);
+  CHECK(out.find("MEKO_FACT use pnpm") != std::string::npos);
+  CHECK(out.find("runbook steps") != std::string::npos);
+  CHECK(out.find("past fix") != std::string::npos);
+  CHECK(out.find("[meko/results/memory]") != std::string::npos);
+  auto generic = Json::parse(R"({"results":[{"content":"generic fact"}]})");
+  CHECK(context::format_mcp_result(generic, "docs", 100).find("generic fact") != std::string::npos);
+  CHECK(context::format_mcp_result(payload, "meko", 20).size() <= 20);
 }
 
 TEST(strings_encoding) {

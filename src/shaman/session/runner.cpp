@@ -15,6 +15,7 @@
 #include "shaman/hooks/hooks.hpp"
 #include "shaman/provider/budget.hpp"
 #include "shaman/sandbox/sandbox.hpp"
+#include "shaman/session/context_provider.hpp"
 #include "shaman/session/format.hpp"
 #include "shaman/session/input.hpp"
 #include "shaman/session/redact.hpp"
@@ -349,9 +350,11 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     Json out = Json::object();
     Json names = call.input.value("names", Json::array());
     if (names.is_array() && !names.empty()) {
-      for (auto& n : names)
+      for (auto& n : names) {
+        if (!n.is_string()) continue;
         if (auto it = full_specs_.find(n.get<std::string>()); it != full_specs_.end())
           out[it->first] = {{"description", it->second.description}, {"parameters", it->second.parameters}};
+      }
     } else {
       for (auto& [name, spec] : full_specs_) out[name] = {{"description", spec.description}, {"parameters", spec.parameters}};
     }
@@ -359,8 +362,10 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
   }
   auto* t = s_.tools->find(call.name);
   if (!t || !agent.tool_enabled(call.name)) return tool::error("unknown or disabled tool: " + call.name);
-  if (call.input.contains("__invalid_json"))
-    return tool::error("tool arguments were not valid JSON: " + call.input["__invalid_json"].get<std::string>());
+  if (call.input.contains("__invalid_json")) {
+    auto bad = call.input["__invalid_json"];
+    return tool::error("tool arguments were not valid JSON: " + (bad.is_string() ? bad.get<std::string>() : bad.dump()));
+  }
 
   auto& gate = gate_for(agent);
   if (track_loop) {
@@ -462,6 +467,15 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     };
   }
 
+  if (call.name == "memory" && input.value("action", "") == "search") {
+    auto query = str::trim(input.value("text", ""));
+    if (query.empty()) return tool::error("text is required for memory search");
+    context::Session shared(s_.config->memory_providers, s_.mcp_clients, s_.config->raw.value("redact_secrets", true));
+    auto text = shared.retrieve(session, query, &gate);
+    if (shared.last_retrieval_failed() && text.empty()) return tool::error("shared memory unavailable");
+    return {text.empty() ? std::string("(no shared-memory results)") : text, false, "Shared memory"};
+  }
+
   auto t0 = std::chrono::steady_clock::now();
   log::trace("tool_call", {{"id", call.id}, {"name", call.name}, {"input", call.input}});
   auto out = t->run(input, ctx);
@@ -479,6 +493,10 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     if (o.block) out.text += "\n\nHook feedback: " + o.reason;  // shown to the model so it can react
   }
   auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+  if (!out.is_error && call.name == "memory" && input.value("action", "") == "add") {
+    context::Session shared(s_.config->memory_providers, s_.mcp_clients, s_.config->raw.value("redact_secrets", true));
+    if (shared.remember(session, input.value("text", ""), &gate)) out.text += "\nAlso saved to shared memory.";
+  }
   if (log::enabled(log::Cat::tool)) {
     auto preview = out.text.substr(0, 160);
     std::ranges::replace(preview, '\n', ' ');
@@ -559,6 +577,30 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   if (session.title.empty()) session.title = make_title(text);
 
   if (!hook_context.empty()) text += "\n\n<hook-context>\n" + str::trim(hook_context) + "\n</hook-context>";
+  context::Session shared_memory(s_.config->memory_providers, s_.mcp_clients, s_.config->raw.value("redact_secrets", true));
+  auto usage_before = session.usage;
+  std::string memory_query = session.title;
+  auto add_memory_query = [&](std::string_view t) {
+    auto text = str::trim(std::string(t));
+    if (text.empty() || memory_query.find(text) != std::string::npos) return;
+    if (!memory_query.empty()) memory_query += "\n";
+    memory_query += text;
+  };
+  {
+    std::vector<std::string> recent_users;
+    for (auto it = messages.rbegin(); it != messages.rend() && recent_users.size() < 3; ++it)
+      if (it->role == Role::user) recent_users.push_back(it->text());
+    std::reverse(recent_users.begin(), recent_users.end());
+    for (auto& t : recent_users) add_memory_query(t);
+  }
+  add_memory_query(input_text);
+  auto shared_text = shared_memory.retrieve(session, memory_query, &gate_for(*agent));
+  if (shared_memory.last_retrieval_failed() && shared_text.empty()) events.notice("shared memory unavailable; continuing locally");
+  std::optional<Message> external_memory;
+  if (!shared_text.empty()) {
+    external_memory = Message::user(shared_text);
+    events.notice("shared memory retrieved");
+  }
   auto composed = compose(text, opts.attachments, s_.root);
   for (auto& w : composed.warnings) events.notice(w);
   for (auto& f : composed.files) read_files_.insert(f);
@@ -571,6 +613,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   if (user.has_images() && !model->model.vision && model->model.free())
     events.notice(model->ref() + " may not support images");
   messages.push_back(user);
+  size_t external_insert_at = messages.size() - 1;
   s_.store->append(session.id, user);
   s_.store->save(session);
 
@@ -625,6 +668,8 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     if (estimate_tokens(req.messages) > int64_t(double(window) * ctx_cfg.prune_at))
       if (int n = prune_old_outputs(req.messages, ctx_cfg.keep_tool_outputs); n > 0)
         log::debug(log::Cat::session, "pruned {} old tool outputs from the request", n);
+    if (external_memory && external_insert_at < req.messages.size())
+      req.messages.insert(req.messages.begin() + long(external_insert_at), *external_memory);
     auto turn = complete(*model, req, events);
     if (!turn) {
       s_.store->save(session);
@@ -746,6 +791,14 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   }
   s_.store->save(session);
   last_session_ = session;
+  if (session.parent_id.empty() && !final_text.empty() && !(s_.cancel && s_.cancel->load())) {
+    auto seed = session.id + ":" + std::to_string(session.turn_starts.empty() ? 0 : session.turn_starts.size() - 1);
+    llm::Usage delta{session.usage.input - usage_before.input, session.usage.output - usage_before.output,
+                     session.usage.cache_read - usage_before.cache_read, session.usage.reasoning - usage_before.reasoning};
+    if (shared_memory.capture_enabled() &&
+        !shared_memory.capture(session, input_text, final_text, seed, &gate_for(*agent), &delta, model->ref()))
+      events.notice("shared memory capture failed; turn saved locally");
+  }
   if (s_.plugins)
     s_.plugins->event("idle", {{"session", session.id}, {"text", final_text}, {"cost", session.cost},
                                {"input_tokens", session.usage.input}, {"output_tokens", session.usage.output}});

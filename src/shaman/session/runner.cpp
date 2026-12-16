@@ -280,6 +280,13 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
     return false;
   };
   std::set<std::string> dead_hosts;
+  // Backoff that Stop interrupts within 100 ms instead of after the full delay.
+  auto pause = [&](std::chrono::milliseconds total) {
+    for (auto end = std::chrono::steady_clock::now() + total; std::chrono::steady_clock::now() < end;) {
+      if (s_.cancel && s_.cancel->load()) return;
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+  };
   const auto started = std::chrono::steady_clock::now();
   constexpr size_t kMaxModels = 4;
   size_t tried = 0;
@@ -319,7 +326,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       if (credit_retry) {  // a refreshed budget is in hand; retry immediately with a smaller cap
       } else if (attempt > 0 && is_unreachable(last)) {  // one quick retry for a blip, then move on
         if (attempt > 1) break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        pause(std::chrono::milliseconds(500));
       } else if (attempt > 0 && last.message != "empty response from model") {
         int seconds = (last.code == 429 && last.retry_after_s > 0) ? last.retry_after_s : (1 << attempt);
         if (seconds > 30) {  // honour long retry-after by moving on, not by blocking the user for minutes
@@ -327,7 +334,8 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
           break;
         }
         events.notice(std::format("retrying in {}s: {}", seconds, last.message));
-        std::this_thread::sleep_for(std::chrono::seconds(seconds));
+        pause(std::chrono::seconds(seconds));
+        if (s_.cancel && s_.cancel->load()) return fail("cancelled");
       }
       ChatRequest req = base;
       req.model = model.model.id;
@@ -365,7 +373,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       if (s_.usage) {
         auto check = s_.usage->check(model.ref(), model.model.limits, request_tokens(req));
         if (!check.allowed) {
-          events.notice(std::format("{}; waiting {}s", check.reason, check.wait_s));
+          events.notice(std::format("{} (free again in {}s); trying another model", check.reason, check.wait_s));
           last = Error{check.reason, 429, true, check.wait_s};
           break;
         }

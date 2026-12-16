@@ -155,7 +155,12 @@ int upgrade(const std::string& version, bool check_only) {
   auto res = http::send(req);
   if (!res) return std::cerr << "upgrade: " << res.error().message << "\n", 1;
   if (res->status != 200) return std::cerr << "upgrade: no release found (HTTP " << res->status << ")\n", 1;
-  auto rel = Json::parse(res->body);
+  Json rel;
+  try {
+    rel = Json::parse(res->body);
+  } catch (...) {
+    return std::cerr << "upgrade: unreadable release data from " << api << "\n", 1;
+  }
   std::string tag = rel.value("tag_name", "");
   if (version.empty() && compare_versions(tag, kVersion) <= 0) return std::cout << "shaman " << kVersion << " is up to date\n", 0;
   if (check_only) return std::cout << "shaman " << tag << " is available (you have " << kVersion << "). Run `shaman upgrade`.\n", 0;
@@ -215,7 +220,13 @@ int upgrade(const std::string& version, bool check_only) {
   fs::rename(self, old, ec);  // Windows can't overwrite a running exe, but can rename it
 #endif
   fs::rename(tmp, self, ec);
-  if (ec) return std::cerr << "upgrade: cannot replace " << self.string() << ": " << ec.message() << "\n", 1;
+  if (ec) {
+#ifdef _WIN32
+    std::error_code back;
+    fs::rename(old, self, back);  // put the running binary back rather than leave no shaman at all
+#endif
+    return std::cerr << "upgrade: cannot replace " << self.string() << ": " << ec.message() << "\n", 1;
+  }
   std::cout << "Upgraded to " << tag << "\n";
   return 0;
 }

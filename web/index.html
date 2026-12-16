@@ -125,11 +125,28 @@ details.tool pre { margin:0; border-top:1px solid var(--line); padding:8px 10px;
 .spin { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); animation:pulse 1s infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
 #menu { display:none; }
+/* Touch screens have no hover: keep row actions visible. */
+@media (hover:none) { .sess .acts, .msg.user .tools { display:flex; } .msg.user { padding-right:120px; } }
+/* "Allow all" runs everything unasked: make it impossible to miss. */
+#mode.danger { border-color:var(--err); color:var(--err); font-weight:600; }
+#composer.danger #input { border-color:var(--err); }
+#more { position:relative; } #more summary { list-style:none; cursor:pointer; color:var(--muted); padding:4px 8px; border-radius:8px; }
+#more summary::-webkit-details-marker { display:none; } #more summary:hover { color:var(--fg); }
+#more .pop { position:absolute; right:0; top:calc(100% + 4px); background:var(--bg); border:1px solid var(--line); border-radius:10px;
+  box-shadow:0 8px 30px rgba(0,0,0,.18); padding:4px; display:flex; flex-direction:column; min-width:150px; z-index:3; }
+#more .pop button { text-align:left; border:none; background:none; }
+#more .pop button:hover { background:var(--panel); }
+#latest { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(100% + 8px); display:none; border-radius:999px;
+  box-shadow:0 4px 16px rgba(0,0,0,.2); font-size:13px; }
+#latest.on { display:block; }
+.card .keys { color:var(--muted); font-size:12px; margin-right:auto; align-self:center; }
 @media (max-width:780px) {
   #side { position:fixed; z-index:4; inset:0 auto 0 0; transform:translateX(-100%); transition:transform .2s; }
   #side.open { transform:none; }
   #menu { display:inline-block; }
   #bar { flex-wrap:wrap; } #title { max-width:60vw; } #goal { width:120px; }
+  #input { font-size:16px; }  /* below 16px, iOS zooms the page on focus */
+  .card .keys { display:none; }
 }
 </style>
 </head>
@@ -149,12 +166,15 @@ details.tool pre { margin:0; border-top:1px solid var(--line); padding:8px 10px;
     <select id="agent" title="Agent"></select>
     <select id="model" title="Model"></select>
     <button id="undo" class="ghost" title="Restore files to before the last turn">Undo</button>
-    <button id="compact" class="ghost" title="Summarise to free context">Compact</button>
-    <button id="export" class="ghost" title="Download Markdown">Export</button>
-    <button id="share" class="ghost" title="Download a shareable HTML page">Share</button>
+    <details id="more"><summary aria-label="More actions" title="More actions">⋯</summary><div class="pop">
+      <button id="compact" title="Summarise to free context">Compact</button>
+      <button id="export" title="Download Markdown">Export Markdown</button>
+      <button id="share" title="Download a shareable HTML page">Share as HTML</button>
+    </div></details>
   </div>
   <div id="log"></div>
   <div id="composer">
+    <button id="latest">↓ Latest</button>
     <div id="menu-cmd"></div>
     <div id="todos"></div>
     <div id="attachments"></div>
@@ -172,17 +192,17 @@ details.tool pre { margin:0; border-top:1px solid var(--line); padding:8px 10px;
     </div>
   </div>
 </main>
-<div class="modal" id="perm"><div class="card">
+<div class="modal" id="perm"><div class="card" role="dialog" aria-modal="true" aria-labelledby="perm-title">
   <h3 id="perm-title">Permission</h3><pre id="perm-subject"></pre>
-  <div class="actions"><button data-reply="reject">Deny</button><button data-reply="always">Always</button><button class="primary" data-reply="once">Allow once</button></div>
+  <div class="actions"><span class="keys">Enter allow · A always · Esc deny</span><button data-reply="reject">Deny</button><button data-reply="always" title="Allow this exact request for the rest of the session">Always</button><button class="primary" data-reply="once">Allow once</button></div>
 </div></div>
-<div class="modal" id="ask"><div class="card">
+<div class="modal" id="ask"><div class="card" role="dialog" aria-modal="true" aria-labelledby="ask-title">
   <h3 id="ask-title">Question</h3>
   <div id="ask-options" style="display:flex;flex-direction:column;gap:6px;margin:10px 0"></div>
   <input id="ask-text" class="text" placeholder="Or type your own answer" style="width:100%">
   <div class="actions"><button id="ask-skip">Skip</button><button class="primary" id="ask-send">Answer</button></div>
 </div></div>
-<div class="modal" id="auth"><div class="card">
+<div class="modal" id="auth"><div class="card" role="dialog" aria-modal="true">
   <h3>Server token</h3><p>This server requires a token (<code>shaman serve --token</code>).</p>
   <input id="token" type="password" class="text" style="width:100%">
   <div class="actions"><button class="primary" id="token-save">Save</button></div>
@@ -275,7 +295,9 @@ function markdown(src) {
 }
 
 // ---------- transcript ----------
-function scroll() { const l = $("log"); if (l.scrollHeight - l.scrollTop - l.clientHeight < 200) l.scrollTop = l.scrollHeight; }
+// Follow new output only while the reader is at the bottom; otherwise offer a jump back.
+const atBottom = () => { const l = $("log"); return l.scrollHeight - l.scrollTop - l.clientHeight < 200; };
+function scroll() { if (atBottom()) $("log").scrollTop = $("log").scrollHeight; else $("latest").classList.add("on"); }
 function add(cls, html) { const el = document.createElement("div"); el.className = "msg " + cls; el.innerHTML = html; $("log").appendChild(el); scroll(); return el; }
 function userMsg(text, turn) {
   const el = add("user", esc(text));
@@ -338,7 +360,7 @@ async function loadSessions() {
     const el = document.createElement("div");
     el.className = "sess" + (current && s.id === current.id ? " active" : "");
     const badge = runs.has(s.id) ? '<i class="dot run" title="working"></i>' : unseen.has(s.id) ? '<i class="dot new" title="finished"></i>' : "";
-    el.innerHTML = `${badge}<span title="${esc(s.title || s.id)}">${esc(s.title || "New session")}</span><div class="acts"><button title="Rename">✎</button><button title="Delete">🗑</button></div>`;
+    el.innerHTML = `${badge}<span title="${esc(s.title || s.id)}">${esc(s.title || "New session")}</span><div class="acts"><button title="Rename" aria-label="Rename">✎</button><button title="Delete" aria-label="Delete">🗑</button></div>`;
     el.onclick = () => { openSession(s); $("side").classList.remove("open"); };
     el.querySelectorAll(".acts button")[0].onclick = async (e) => { e.stopPropagation(); const t = prompt("Rename session", s.title || ""); if (t !== null) { await api("POST", `/session/${s.id}/title`, { title: t }); loadSessions(); if (current?.id === s.id) $("title").textContent = t; } };
     el.querySelectorAll(".acts button")[1].onclick = async (e) => { e.stopPropagation(); if (confirm("Delete this session?")) { await api("DELETE", `/session/${s.id}`); if (current?.id === s.id) { current = null; $("log").innerHTML = ""; } loadSessions(); } };
@@ -423,7 +445,7 @@ async function runSlash(text) {
   if (name === "agent") { $("agent").value = arg; return add("notice", "agent: " + arg); }
   if (name === "mode") {
     if (arg === "plan") $("agent").value = "plan";
-    else if ([...$("mode").options].some((o) => o.value === arg)) { $("mode").value = arg; if ($("agent").value === "plan") $("agent").value = "build"; }
+    else if ([...$("mode").options].some((o) => o.value === arg)) { $("mode").value = arg; markMode(); if ($("agent").value === "plan") $("agent").value = "build"; }
     else return add("error", "modes: default, acceptEdits, plan, yolo");
     return add("notice", "mode: " + arg);
   }
@@ -444,7 +466,7 @@ function applyEvent(run, event, d) {
   else if (event === "tool_end") toolCard(d.title || d.name, d.output, d.is_error, d.diff);
   else if (event === "step") { current.last_input = d.input_tokens; usage(current); }
   else if (event === "notice") add("notice", esc(d.text));
-  else if (event === "done") { if (d.agent) $("agent").value = d.agent; if (d.mode) $("mode").value = d.mode; }
+  else if (event === "done") { if (d.agent) $("agent").value = d.agent; if (d.mode) { $("mode").value = d.mode; markMode(); } }
   else if (event === "error") add("error", esc(d.message));
 }
 function replayRun(run) {
@@ -503,24 +525,52 @@ async function send(textArg, extra) {
 const promptQueue = [];  // permission prompts from several sessions wait their turn
 function askPermission(d, from) {
   if ($("perm").classList.contains("open")) return promptQueue.push([d, from]);
-  pendingPermission = d.id; $("perm-title").textContent = "Allow " + d.permission + "?" + (from && (!current || current.title !== from) ? ` (${from})` : ""); $("perm-subject").textContent = d.title || d.subject; $("perm").classList.add("open"); }
-document.querySelectorAll("#perm [data-reply]").forEach((b) => b.onclick = async () => {
+  attention("permission needed"); pendingPermission = d.id; $("perm-title").textContent = "Allow " + d.permission + "?" + (from && (!current || current.title !== from) ? ` (${from})` : ""); $("perm-subject").textContent = d.title || d.subject; $("perm").classList.add("open"); $("perm").querySelector(".primary").focus(); }
+async function replyPermission(reply) {
   $("perm").classList.remove("open");
-  await api("POST", `/permission/${pendingPermission}`, { reply: b.dataset.reply });
+  await api("POST", `/permission/${pendingPermission}`, { reply });
   if (promptQueue.length) askPermission(...promptQueue.shift());
+}
+document.querySelectorAll("#perm [data-reply]").forEach((b) => b.onclick = () => replyPermission(b.dataset.reply));
+document.addEventListener("keydown", (e) => {
+  if (!$("perm").classList.contains("open")) return;
+  const reply = e.key === "Escape" ? "reject" : e.key === "Enter" ? "once" : e.key.toLowerCase() === "a" ? "always" : "";
+  if (reply) { e.preventDefault(); replyPermission(reply); }
 });
+// A prompt in a background tab would stall the agent unseen: mark the title and notify.
+const baseTitle = () => document.title.replace(/^● /, "");
+function attention(what) {
+  if (!document.hidden) return;
+  document.title = "● " + baseTitle();
+  if (window.Notification && Notification.permission === "granted") new Notification("shaman: " + what);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = baseTitle(); });
+const questionQueue = [];
 function askQuestion(d, from) {
-  pendingQuestion = d.id; $("ask-title").textContent = d.question + (from && (!current || current.title !== from) ? ` (${from})` : ""); $("ask-text").value = ""; $("ask-options").innerHTML = "";
+  if ($("ask").classList.contains("open")) return questionQueue.push([d, from]);
+  attention("question waiting"); pendingQuestion = d.id; $("ask-title").textContent = d.question + (from && (!current || current.title !== from) ? ` (${from})` : ""); $("ask-text").value = ""; $("ask-options").innerHTML = "";
   for (const o of d.options || []) { const b = document.createElement("button"); b.textContent = o; b.onclick = () => answer(o); $("ask-options").appendChild(b); }
   $("ask").classList.add("open"); $("ask-text").focus();
 }
-async function answer(a) { $("ask").classList.remove("open"); await api("POST", `/question/${pendingQuestion}`, { answer: a }); }
+async function answer(a) {
+  $("ask").classList.remove("open");
+  await api("POST", `/question/${pendingQuestion}`, { answer: a });
+  if (questionQueue.length) askQuestion(...questionQueue.shift());
+}
 $("ask-send").onclick = () => answer($("ask-text").value.trim());
 $("ask-skip").onclick = () => answer("");
 $("ask-text").addEventListener("keydown", (e) => { if (e.key === "Enter") answer($("ask-text").value.trim()); });
 
 // ---------- wiring ----------
 $("send").onclick = () => send();
+$("latest").onclick = () => { $("log").scrollTop = $("log").scrollHeight; $("latest").classList.remove("on"); };
+$("log").addEventListener("scroll", () => { if (atBottom()) $("latest").classList.remove("on"); });
+document.querySelectorAll("#more .pop button").forEach((b) => b.addEventListener("click", () => $("more").open = false));
+document.addEventListener("click", (e) => { if (!$("more").contains(e.target)) $("more").open = false; });
+const markMode = () => { const y = $("mode").value === "yolo"; $("mode").classList.toggle("danger", y); $("composer").classList.toggle("danger", y); };
+$("mode").addEventListener("change", markMode);
+// Ask once, from a click (browsers require a gesture), so background prompts can notify.
+$("send").addEventListener("click", () => { if (window.Notification && Notification.permission === "default") Notification.requestPermission(); }, { once: true });
 $("stop").onclick = () => current && api("POST", `/session/${current.id}/abort`);
 $("new").onclick = newSession;
 $("menu").onclick = () => $("side").classList.toggle("open");

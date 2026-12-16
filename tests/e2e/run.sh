@@ -184,6 +184,7 @@ check "plugin blocks"        "blocked by plugin"          "$shaman" run --yolo '
 check "plugin tool asks"     "permission denied"          "$shaman" run 'call guard_status {}'
 check "plugin tool"          "Blocks force-push"          "$shaman" run --yolo 'call guard_status {}'
 check "plugin listed"        "guard"                      "$shaman" plugins
+check "context tree plugin"  "notes.txt"                  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/context-tree/context_tree.py"]}' "$shaman" run --yolo 'seq [{"tool":"read","input":{"filePath":"notes.txt"}},{"tool":"context_tree_status","input":{}}]'
 check "lsp after write"      "LSP errors in bad.mock"     "$shaman" run --yolo 'call write {"filePath":"bad.mock","content":"ok\nERROR here\n"}'
 check "lsp tool hover"       "mock hover"                 "$shaman" run 'call lsp {"operation":"hover","filePath":"bad.mock","line":1,"column":1}'
 check "debug lsp"            "mock error"                 "$shaman" debug lsp bad.mock

@@ -23,6 +23,7 @@ shaman stays one native binary, and each pack is either
 | Sentry | `shaman mcp add sentry --write` | Production errors, traces, logs | Scope tokens to one org/project; default header is `Bearer {env:SENTRY_AUTH_TOKEN}` |
 | DBHub | `shaman mcp add dbhub --write` | Postgres/MySQL/SQLite/etc. via one MCP server | Set `DBHUB_DSN` in the environment and connect with a read-restricted database user |
 | Security guidance | See [security-guidance](security-guidance/semgrep_hook.py) | Opt-in Semgrep feedback after edits | Example hook only; install Semgrep yourself, enable per project |
+| Context-tree experiment | See [context-tree](context-tree/README.md) | Priority filing for long-context pruning/compaction | Plugin incubator; promote only after evals beat current prune/compact |
 
 ## Folder policy
 

@@ -88,6 +88,7 @@ class MultiEdit final : public Tool {
     if (!ctx.permit("edit", p->string(), std::format("Edit {} ({} changes)", rel(ctx, *p), edits.size()))) return error("permission denied");
     if (!write_all(*p, text)) return error("failed to write " + p->string());
     auto diag = ctx.diagnostics ? ctx.diagnostics(*p) : "";
+    ctx.mark_read(*p);
     Output out{std::format("Applied {} edits to {}{}", edits.size(), rel(ctx, *p), diag), false, ""};
     out.diff = diff::unified(*content, read_all(*p).value_or(text), rel(ctx, *p));
     auto st = diff::stats(out.diff);
@@ -354,6 +355,7 @@ class NotebookEdit final : public Tool {
     }
     if (!ctx.permit("edit", p->string(), std::format("Notebook {} ({} cell {})", rel(ctx, *p), mode, idx))) return error("permission denied");
     if (!write_all(*p, nb.dump(1) + "\n")) return error("failed to write notebook");
+    ctx.mark_read(*p);
     return {std::format("{} cell {} in {} ({} cells)", mode, idx, rel(ctx, *p), cells.size()), false,
             std::format("Notebook {} {}", mode, rel(ctx, *p))};
   }

@@ -474,6 +474,7 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
   ctx.gate = &gate;
   ctx.cancel = s_.cancel;
   ctx.read_files = read_files ? read_files : &read_files_;
+  ctx.seen = &seen_;
   ctx.todos = &todos_;
   ctx.jobs = &jobs_;
   ctx.tools = s_.tools;

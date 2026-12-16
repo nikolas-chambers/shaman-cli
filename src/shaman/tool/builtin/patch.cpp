@@ -175,7 +175,7 @@ class ApplyPatch final : public Tool {
       }
       if (!write_all(step.dest, *step.content)) return error("failed to write " + step.dest.string());
       if (step.dest != step.path) fs::remove(step.path, ec);
-      if (ctx.read_files) ctx.read_files->insert(step.dest);
+      ctx.mark_read(step.dest);
       if (ctx.diagnostics) diagnostics += ctx.diagnostics(step.dest);
     }
     Output out{"Applied patch:\n" + str::join(summary, "\n") + diagnostics, false, ""};

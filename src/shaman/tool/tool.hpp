@@ -57,6 +57,22 @@ struct Context {
   std::function<Result<std::string>(const std::string&, const fs::path&)> sandbox;
   // Hand the rest of the turn to another agent, optionally changing the permission mode (plan_exit).
   std::function<void(const std::string& agent, const std::string& mode)> switch_agent;
+  // Last field: positional initializers elsewhere fill the ones above.
+  // Modification time when a tool last read or wrote each file: write refuses to clobber changes
+  // made since (by the user, a formatter, another agent).
+  std::map<fs::path, fs::file_time_type>* seen = nullptr;
+  void mark_read(const fs::path& p) const {
+    if (read_files) read_files->insert(p);
+    std::error_code ec;
+    if (auto t = fs::last_write_time(p, ec); seen && !ec) (*seen)[p] = t;
+  }
+  bool changed_since_read(const fs::path& p) const {
+    if (!seen) return false;
+    auto it = seen->find(p);
+    std::error_code ec;
+    auto t = fs::last_write_time(p, ec);
+    return it != seen->end() && !ec && t != it->second;
+  }
 
   bool permit(std::string permission, std::string subject, std::string title) const;
   // Resolve a user/model supplied path; asks before leaving the project.

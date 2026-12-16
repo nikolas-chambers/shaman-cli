@@ -189,6 +189,14 @@ class Server {
     return !b.owns_lock();
   }
 
+  // Prompts go to the stream of the request running that session's turn (and the bus), whichever
+  // thread asks: parallel tools ask from worker threads.
+  void to_session(const std::string& session, const std::string& type, const Json& ev) {
+    std::lock_guard lock(streams_mu_);
+    if (auto it = streams_.find(session); it != streams_.end()) it->second->emit(type, ev);
+    else bus_.publish(type, ev);
+  }
+
   permission::Reply ask(const std::string& session, const permission::Request& r) {
     auto id = make_id("per");
     {
@@ -196,8 +204,7 @@ class Server {
       pending_.replies[id] = std::nullopt;
     }
     Json ev = {{"id", id}, {"session", session}, {"permission", r.permission}, {"subject", r.subject}, {"title", r.title}};
-    if (current_stream_) current_stream_->emit("permission", ev);
-    else bus_.publish("permission", ev);
+    to_session(session, "permission", ev);
     std::unique_lock lock(pending_.mu);
     bool answered = pending_.cv.wait_for(lock, 10min, [&] { return pending_.replies[id].has_value(); });
     auto reply = answered ? *pending_.replies[id] : permission::Reply::reject;
@@ -212,8 +219,7 @@ class Server {
       pending_.answers[id] = std::nullopt;
     }
     Json ev = {{"id", id}, {"session", session}, {"question", q.question}, {"options", q.options}, {"multiple", q.multiple}};
-    if (current_stream_) current_stream_->emit("question", ev);
-    else bus_.publish("question", ev);
+    to_session(session, "question", ev);
     std::unique_lock lock(pending_.mu);
     bool answered = pending_.cv.wait_for(lock, 30min, [&] { return pending_.answers[id].has_value(); });
     auto answer = answered ? *pending_.answers[id] : std::string();
@@ -460,9 +466,15 @@ class Server {
       std::unique_lock lock(ping_mu);
       while (!ping_cv.wait_for(lock, 15s, [&] { return finished; })) ev.ping();
     });
-    current_stream_ = &ev;
+    {
+      std::lock_guard lock(streams_mu_);
+      streams_[info.id] = &ev;
+    }
     auto r = l.runner->prompt(info, text, ev, po);
-    current_stream_ = nullptr;
+    {
+      std::lock_guard lock(streams_mu_);
+      streams_.erase(info.id);
+    }
     {
       std::lock_guard lock(ping_mu);
       finished = true;
@@ -482,12 +494,9 @@ class Server {
   std::string update_;  // newer release tag, if any (guarded by mu_)
   static constexpr int kMaxConnections = 256;
   std::atomic<int> active_{0};
-  // The runner asks for permission on the request's own thread, so the
-  // question can go straight to that request's stream.
-  static thread_local StreamEvents* current_stream_;
+  std::mutex streams_mu_;  // held while emitting, so a stream can't be removed mid-write
+  std::map<std::string, StreamEvents*> streams_;  // session id -> the request streaming its turn
 };
-
-thread_local StreamEvents* Server::current_stream_ = nullptr;
 
 }  // namespace
 

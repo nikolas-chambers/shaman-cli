@@ -37,7 +37,7 @@ release-tag based (`shaman upgrade`).
 ## Protocol
 
 shaman sends `initialize` `{version, protocol: 1, root}`; the plugin answers
-`{name, hooks: [...], tools: [{name, description, parameters, permission?}]}`.
+`{name, hooks: [...], tools: [{name, description, parameters, permission?}], failurePolicy?, timeout?}`.
 
 | Hook (request) | Params | Result (all optional) |
 |---|---|---|
@@ -62,7 +62,11 @@ implementation — a JSON DB plus a tiny hook.
 
 `event` notifications (list `"event"` in hooks): `prompt`, `tool.end`, `idle`, `error`, with a `data` object.
 
-Hooks run in load order with a 10 s timeout; a failing plugin is logged and skipped, never fatal. Plugin tools
+Hooks run in load order with a 10 s timeout. `tool.before` is a gate, so it fails closed: if it errors, times
+out or the plugin has died, the call is blocked with the reason. A plugin that only advises can answer
+`"failurePolicy": "ignore"` to let calls through instead, and `"timeout"` (1–30 s) sets the gate's wait
+(SDKs: `Plugin(name, failure_policy=..., timeout=...)`, `new Plugin(name, {failurePolicy, timeout})`). Every
+other hook is logged and skipped on failure, never fatal; a failed `permission.ask` defers to the rules. Plugin tools
 use the `plugin` permission (default `ask`) unless they declare their own.
 
 C++ embedders can implement `shaman::plugin::Hooks` and add it to the `plugin::Host` directly.

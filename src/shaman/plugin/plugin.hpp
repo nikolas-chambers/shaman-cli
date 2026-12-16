@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -84,6 +85,8 @@ class ProcessPlugin final : public Hooks, public std::enable_shared_from_this<Pr
   fs::path dir_;
   std::vector<std::string> hooks_;
   std::vector<Json> tools_;
+  bool fail_closed_ = true;                       // failurePolicy "fail": an unanswered tool.before blocks
+  std::chrono::milliseconds gate_timeout_{10'000};  // tool.before timeout, 1-30 s
   process::Child child_;
   int next_id_ = 1;
   std::mutex mu_;

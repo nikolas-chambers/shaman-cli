@@ -211,6 +211,8 @@ check "model db plugin"      "curated models"             env SHAMAN_CONFIG_CONT
 check "model db search"      "anthropic/claude-sonnet-5"  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_search {"query":"sonnet"}'
 check "plugin enrichment adds model" "anthropic/claude-enriched-1" env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
 check "plugin enrichment sets cost" '$3.25/$10'            env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
+check "plugin gate fails closed" "could not check this call" env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/slow_gate.py"]}' "$shaman" run --yolo 'call read {"filePath":"notes.txt"}'
+check "plugin gate policy ignore" "the answer is 42"       env GATE_POLICY=ignore SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/slow_gate.py"]}' "$shaman" run --yolo 'call read {"filePath":"notes.txt"}'
 check "lsp after write"      "LSP errors in bad.mock"     "$shaman" run --yolo 'call write {"filePath":"bad.mock","content":"ok\nERROR here\n"}'
 check "lsp tool hover"       "mock hover"                 "$shaman" run 'call lsp {"operation":"hover","filePath":"bad.mock","line":1,"column":1}'
 check "debug lsp"            "mock error"                 "$shaman" debug lsp bad.mock

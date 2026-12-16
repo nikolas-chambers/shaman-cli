@@ -40,8 +40,12 @@ __all__ = ["Plugin"]
 
 
 class Plugin:
-    def __init__(self, name):
+    def __init__(self, name, failure_policy="fail", timeout=None):
+        """failure_policy: "fail" (default) blocks a tool call when this plugin's tool.before
+        hook errors or times out; "ignore" lets the call through. timeout: seconds (1-30)."""
         self.name = name
+        self.failure_policy = failure_policy
+        self.timeout = timeout
         self._hooks = {}
         self._tools = {}
         self.root = None
@@ -82,7 +86,11 @@ class Plugin:
     def _dispatch(self, method, params):
         if method == "initialize":
             self.root = params.get("root")
-            return {"name": self.name, "hooks": list(self._hooks), "tools": [s for s, _ in self._tools.values()]}
+            info = {"name": self.name, "hooks": list(self._hooks), "tools": [s for s, _ in self._tools.values()],
+                    "failurePolicy": self.failure_policy}
+            if self.timeout is not None:
+                info["timeout"] = self.timeout
+            return info
         if method == "tool.call":
             spec, fn = self._tools[params["name"]]
             result = fn(params.get("input", {}), params)

@@ -4,6 +4,7 @@
 #include "shaman/core/paths.hpp"
 #include "shaman/core/strings.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <sstream>
@@ -21,6 +22,10 @@ Result<std::shared_ptr<ProcessPlugin>> ProcessPlugin::start(const std::vector<st
   p->name_ = init->value("name", command.back());
   p->hooks_ = init->value("hooks", std::vector<std::string>{});
   p->tools_ = init->value("tools", std::vector<Json>{});
+  // Like admission webhooks: a gate that cannot answer blocks unless the plugin opts out.
+  p->fail_closed_ = init->value("failurePolicy", "fail") != "ignore";
+  if (auto t = init->find("timeout"); t != init->end() && t->is_number())
+    p->gate_timeout_ = std::chrono::milliseconds(int64_t(std::clamp(t->get<double>(), 1.0, 30.0) * 1000));
   log::debug(log::Cat::agent, "plugin {}: hooks {} tools {}", p->name_, Json(p->hooks_).dump(), p->tools_.size());
   return p;
 }
@@ -62,8 +67,14 @@ bool ProcessPlugin::wants(const std::string& hook) const {
 
 void ProcessPlugin::tool_before(ToolBefore& ev) {
   if (!wants("tool.before")) return;
-  auto r = call("tool.before", {{"session", ev.session}, {"tool", ev.tool}, {"input", ev.input}}, 10s);
-  if (!r) return log::warn(r.error().message);
+  auto r = call("tool.before", {{"session", ev.session}, {"tool", ev.tool}, {"input", ev.input}}, gate_timeout_);
+  if (!r) {
+    log::warn(r.error().message);
+    if (fail_closed_)
+      ev.block = "plugin " + name_ + " could not check this call (" + r.error().message +
+                 "), so it is blocked; the plugin can set failurePolicy \"ignore\" to allow calls instead";
+    return;
+  }
   if (r->contains("input") && (*r)["input"].is_object()) ev.input = (*r)["input"];
   if (auto b = r->find("block"); b != r->end() && b->is_string()) ev.block = b->get<std::string>();
 }

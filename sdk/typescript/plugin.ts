@@ -18,7 +18,8 @@ export class Plugin {
   private hooks = new Map<string, Hook>()
   private tools = new Map<string, { spec: Json; fn: ToolFn }>()
   root = ""
-  constructor(public name: string) {}
+  // failurePolicy "fail" (default) blocks a tool call when tool.before errors or times out; timeout in seconds (1-30).
+  constructor(public name: string, private opts: { failurePolicy?: "fail" | "ignore"; timeout?: number } = {}) {}
 
   hook(name: string, fn: Hook) { this.hooks.set(name, fn); return this }
   onEvent(fn: Hook) { return this.hook("event", fn) }
@@ -38,7 +39,8 @@ export class Plugin {
   private async dispatch(method: string, params: Json): Promise<Json> {
     if (method === "initialize") {
       this.root = params.root
-      return { name: this.name, hooks: [...this.hooks.keys()], tools: [...this.tools.values()].map((t) => t.spec) }
+      return { name: this.name, hooks: [...this.hooks.keys()], tools: [...this.tools.values()].map((t) => t.spec),
+        failurePolicy: this.opts.failurePolicy ?? "fail", ...(this.opts.timeout ? { timeout: this.opts.timeout } : {}) }
     }
     if (method === "tool.call") {
       const t = this.tools.get(params.name)

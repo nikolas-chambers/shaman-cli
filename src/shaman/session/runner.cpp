@@ -50,6 +50,78 @@ bool parallel_safe(const std::string& name) {
   return safe.contains(name);
 }
 
+// Soft per-request tool routing: core/unknown tools are always full; recognised
+// pack tools (browser/database/docs/github/security/memory/observability) are
+// full only when the prompt matches that bundle, otherwise stubbed behind
+// tool_search so the model can still load them on demand.
+enum class ToolBundle { core, browser, database, security, docs, github, memory, observability, unknown };
+
+std::string bundle_name(ToolBundle b) {
+  switch (b) {
+    case ToolBundle::browser: return "browser";
+    case ToolBundle::database: return "database";
+    case ToolBundle::security: return "security";
+    case ToolBundle::docs: return "docs";
+    case ToolBundle::github: return "github";
+    case ToolBundle::memory: return "memory";
+    case ToolBundle::observability: return "observability";
+    default: return "core";
+  }
+}
+
+ToolBundle tool_bundle(const llm::ToolSpec& spec) {
+  static const std::set<std::string> core = {"read", "write", "edit", "multiedit", "apply_patch", "notebook_edit",
+                                             "list", "glob", "grep", "symbols", "lsp", "batch", "bash", "bash_output",
+                                             "bash_input", "bash_kill", "http", "webfetch", "websearch", "task",
+                                             "task_output", "todowrite", "todoread", "question", "memory", "skill",
+                                             "plan_exit", "mcp_resources", "tool_search"};
+  if (core.contains(spec.name)) return ToolBundle::core;
+  auto name = str::lower(spec.name);
+  auto desc = str::lower(spec.description);
+  auto prefix = name.substr(0, name.find('_'));
+  auto has = [&](std::string_view word) { return name.find(word) != std::string::npos || desc.find(word) != std::string::npos; };
+  if (prefix == "meko" || name.find("context_search") != std::string::npos || name.find("memory_") != std::string::npos)
+    return ToolBundle::memory;
+  if (prefix == "playwright" || prefix == "chrome" || has("playwright") || has("browser") || has("chrome-devtools") ||
+      has("screenshot"))
+    return ToolBundle::browser;
+  if (prefix == "dbhub" || prefix == "supabase" || prefix == "neon" || prefix == "postgres" || prefix == "mysql" ||
+      prefix == "sqlite" || has("database") || name.find("_sql") != std::string::npos)
+    return ToolBundle::database;
+  if (prefix == "context7" || prefix == "docs" || has("context7") || has("documentation") || has("knowledgebase"))
+    return ToolBundle::docs;
+  if (prefix == "github" || has("github") || has("pull_request"))
+    return ToolBundle::github;
+  if (prefix == "sentry" || has("sentry") || has("observability"))
+    return ToolBundle::observability;
+  if (has("semgrep") || has("aikido") || has("sonatype") || has("vulnerab") || has("security"))
+    return ToolBundle::security;
+  return ToolBundle::unknown;
+}
+
+std::set<std::string> bundles_for_prompt(std::string_view text) {
+  auto lower = str::lower(std::string(text));
+  auto has = [&](std::initializer_list<const char*> words) {
+    for (auto w : words)
+      if (lower.find(w) != std::string::npos) return true;
+    return false;
+  };
+  std::set<std::string> out;
+  if (has({"browser", "playwright", "chrome", "screenshot", "webpage", "website", "frontend", "web app", "localhost",
+           ".tsx", ".jsx", ".html", ".css"}))
+    out.insert("browser");
+  if (has({"database", "postgres", "mysql", "sqlite", "supabase", "neon", "dbhub", "sql query", "schema migration"}))
+    out.insert("database");
+  if (has({"security", "vulnerab", "auth", "password", "secret", "token", "permission", "sandbox", "injection", "xss",
+           "ssrf", "semgrep"}))
+    out.insert("security");
+  if (has({"documentation", "docs/", "api reference", "changelog", "readme"})) out.insert("docs");
+  if (has({"github", "pull request", "issue", "ci failure", "github actions"})) out.insert("github");
+  if (has({"memory", "remember", "previous", "earlier", "decision", "shared memory", "meko"})) out.insert("memory");
+  if (has({"sentry", "observability", "incident", "production error"})) out.insert("observability");
+  return out;
+}
+
 std::string make_title(std::string_view text, size_t max) {
   // first non-empty line, whitespace collapsed, cut at a word boundary without splitting UTF-8
   std::string line;
@@ -617,6 +689,13 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   s_.store->append(session.id, user);
   s_.store->save(session);
 
+  std::set<std::string> active_bundles;
+  if (s_.config->tool_routing == "soft") {
+    std::string bundle_text = memory_query + "\n" + text;
+    for (auto& f : composed.files) bundle_text += "\n" + f.generic_string();
+    active_bundles = bundles_for_prompt(bundle_text);
+  }
+
   ChatRequest req;
   req.cancel = s_.cancel;
   req.cache_key = session.id;
@@ -637,15 +716,21 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
       if (agent->tool_enabled(t->name()) && model_allows_tool(model->model.tools, t->name()) &&
           (t->name() != "plan_exit" || agent->name == "plan")) {
         auto spec = t->spec();
-        if (!s_.config->defer_tools) {
+        bool routing = s_.config->tool_routing == "soft";
+        auto bundle = tool_bundle(spec);
+        bool selected = !routing || bundle == ToolBundle::core || bundle == ToolBundle::unknown ||
+                        active_bundles.contains(bundle_name(bundle));
+        bool full = routing ? selected : !s_.config->defer_tools;
+        if (full) {
           req.tools.push_back(spec);
+          if (s_.config->defer_tools) full_specs_[spec.name] = spec;
           continue;
         }
         full_specs_[spec.name] = spec;
         req.tools.push_back({spec.name, "Call tool_search with this name to load its full schema before using it.",
                              Json{{"type", "object"}}});
       }
-    if (s_.config->defer_tools && !full_specs_.empty())
+    if (!full_specs_.empty())
       req.tools.push_back({"tool_search", "Load the full JSON schemas of tools by name. Call this before calling a tool whose arguments you do not know.",
                            Json{{"type", "object"},
                                 {"properties", {{"names", {{"type", "array"}, {"items", {{"type", "string"}}}}}}},

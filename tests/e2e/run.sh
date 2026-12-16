@@ -270,6 +270,12 @@ import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 tools = {t['function']['name']: t['function'] for t in reqs[-1].get('tools', [])}
 print('yes' if 'tool_search' in tools and not tools.get('read', {}).get('parameters', {}).get('properties') else 'no')\""
+check "soft tool routing defers packs" "yes"               bash -c "env SHAMAN_CONFIG_CONTENT='{\"toolRouting\":\"soft\",\"mcp\":{\"playwright\":{\"command\":[\"python3\",\"$repo/tests/mock/mock_mcp.py\",\"--meko\"]}}}' '$shaman' run hello >/dev/null 2>&1; python3 -c \"
+import json
+reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
+tools = {t['function']['name']: t['function'] for t in reqs[-1].get('tools', [])}
+pw = tools.get('playwright_context_search', {})
+print('yes' if 'tool_search' in tools and pw and not pw.get('parameters', {}).get('properties') and tools.get('read', {}).get('parameters', {}).get('properties') else 'no')\""
 check "structured output and tool choice" "yes" bash -c "env SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"chat-test\":{\"responseFormat\":{\"type\":\"json_object\"},\"toolChoice\":\"none\"}}}}}' '$shaman' run hi >/dev/null 2>&1; python3 -c \"
 import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]

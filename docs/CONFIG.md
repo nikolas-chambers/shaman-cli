@@ -15,6 +15,7 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
   "default_agent": "build",
   "free_fallback": true,                    // rate-limited no-cost model -> the next one
   "deferTools": false,                      // send tool-name stubs + tool_search instead of every full JSON schema
+  "toolRouting": "soft",                    // soft per-request toolsets: bundle-matched pack tools full, others stubbed (still loadable via tool_search)
   "snapshot": true,                         // git-backed /undo of file changes
   "instructions": ["docs/CONVENTIONS.md"],  // SHAMAN.md or AGENTS.md load automatically
 
@@ -107,6 +108,11 @@ MCP tools still suppress automatic calls; provider failures never block the turn
 instructions remain available offline. The bundled `shared-memory` skill teaches the model when to search/save
 explicitly. For Meko, create an API key in the portal and set `MEKO_API_KEY`, or use `shaman mcp auth meko` when
 the endpoint offers OAuth.
+
+Per-request tool routing (`"toolRouting": "soft"`) keeps core and unknown tools full, gives full schemas to
+recognised pack tools matching the prompt (browser, database, docs, GitHub, memory, observability, security),
+and stubs the rest behind `tool_search` so the model can still load them mid-turn. It never overrides
+`agent.tool_enabled` or model tool toggles; it only changes which schemas are sent in full.
 
 ## MCP permissions
 

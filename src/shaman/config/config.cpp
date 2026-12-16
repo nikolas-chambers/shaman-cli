@@ -218,6 +218,11 @@ Result<Config> Config::from_json(const Json& j) {
     c.default_agent = j.value("default_agent", c.default_agent);
     c.free_fallback = j.value("free_fallback", c.free_fallback);
     c.defer_tools = j.value("deferTools", c.defer_tools);
+    if (j.contains("toolRouting")) {
+      auto& tr = j["toolRouting"];
+      if (tr.is_string()) c.tool_routing = tr.get<std::string>();
+      else if (tr.is_boolean() && tr.get<bool>()) c.tool_routing = "soft";
+    }
     c.snapshot = j.value("snapshot", c.snapshot);
     c.permission = j.value("permission", Json::object());
     c.agent = j.value("agent", Json::object());

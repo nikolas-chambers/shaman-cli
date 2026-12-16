@@ -66,6 +66,8 @@ h2{font-size:1.5em;padding-bottom:.3em;border-bottom:1px solid var(--line)}
 h3{font-size:1.18em}
 p,ul,ol,table,pre{margin:0 0 1.05em}
 a{color:var(--accent)}
+a:visited{color:var(--accent)}
+::selection{background:var(--accent);color:var(--accent-fg)}
 ul,ol{padding-left:1.5em}
 li{margin:.3em 0}
 code{background:var(--code);padding:.15em .38em;border-radius:5px;font-size:.87em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}

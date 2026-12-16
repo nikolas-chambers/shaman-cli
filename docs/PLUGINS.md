@@ -7,6 +7,33 @@ A plugin is any executable that speaks newline-delimited JSON-RPC 2.0 on stdin/s
 SDKs handle the protocol: [Python](../sdk/python/shaman_plugin.py) · [TypeScript](../sdk/typescript/plugin.ts).
 Complete example: [examples/plugins/guard.py](../examples/plugins/guard.py).
 
+## Bundles and management
+
+A plugin can also be a directory bundle containing `plugin.json` plus its
+executable. Put bundles in `~/.config/shaman/plugins/<name>/` or
+`<project>/.shaman/plugins/<name>/`, or reference a directory/path from config
+`plugin` entries. Manifest fields used by shaman: `name`, `version`,
+`description`, `main` (or `command`/`server`), and optional `update`
+(a shell string or argv run inside the bundle by `shaman plugin update`).
+
+```json
+{
+  "name": "context-tree",
+  "version": "0.1.0",
+  "description": "Priority filing for long-context pruning and compaction",
+  "main": "context_tree.py"
+}
+```
+
+Bundled tools are namespaced as `<plugin>_<tool>` (unless already prefixed),
+so a plugin cannot accidentally shadow a built-in tool name; the plugin still
+receives its original tool name in `tool.call`. Manage bundles with
+`shaman plugins`, `shaman plugin update <name>` (manifest update command, or
+`git pull --ff-only` for a git checkout — plugins only change when their own
+update succeeds), and `shaman plugin remove <name> --write` (moves the bundle
+aside to `<name>.removed`). Core binary updates remain separate and
+release-tag based (`shaman upgrade`).
+
 ## Protocol
 
 shaman sends `initialize` `{version, protocol: 1, root}`; the plugin answers

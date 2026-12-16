@@ -64,7 +64,7 @@ commands:
   mcp auth <name>           log in to an OAuth-protected MCP server
   mcp logout <name>         forget MCP tokens
   mcp serve                 expose shaman's tools as an MCP server
-  plugins                   list loaded plugins
+  plugins                   list loaded plugins (plugin update|remove <name> manages bundles)
   pr <number>               check out a pull request and start a session
   github install            add the /shaman GitHub Actions workflow
   github run [--dry-run]    handle a /shaman comment (inside Actions)
@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
   if (cmd == "acp") return acp::serve(cwd, {.allow_all = o.yolo});
   if (cmd == "run" && o.attach) return cmd_attach(o, str::join({pos.begin() + 1, pos.end()}, " "));
 
-  static const std::set<std::string> known{"run", "serve", "web", "models", "auth", "agents", "agent", "sessions", "session", "search",
+  static const std::set<std::string> known{"run", "serve", "web", "models", "auth", "agents", "agent", "sessions", "session", "plugin", "search",
                                            "export", "import", "share", "stats", "usage", "mcp", "plugins", "pr", "github", "debug",
                                            "worktree", "schedule", "doctor", "fork"};
   bool interactive = cmd.empty() || !known.contains(cmd);
@@ -246,7 +246,7 @@ int main(int argc, char** argv) {
   if (cmd == "stats") return cmd_stats(a, args);
   if (cmd == "usage") return cmd_usage(a, args);
   if (cmd == "mcp") return cmd_mcp(a, args);
-  if (cmd == "plugins") return cmd_plugins(a, args);
+  if (cmd == "plugins" || cmd == "plugin") return cmd_plugins(a, args);
   if (cmd == "pr") return cmd_pr(a, o, args);
   if (cmd == "github") {
     if (pos.size() > 1 && pos[1] == "run") return github::run(a, args.has("dry-run"));

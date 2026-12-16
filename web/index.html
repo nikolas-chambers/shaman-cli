@@ -36,6 +36,8 @@
   --bg:#0b0e11; --panel:#12171c; --fg:#e8eef2; --muted:#8b98a3; --line:#1f2830; --accent:#22e4f0; --accent-fg:#031214;
   --user:#0f2327; --err:#ef6b6b; --add:#6fd98a; --add-bg:#0f2a18; --del:#ff8a80; --del-bg:#2e1414; --code:#161d23; --icon-filter:none; }
 * { box-sizing:border-box; }
+::selection { background:var(--accent); color:var(--accent-fg); }
+a:visited { color:var(--accent); }
 html, body { height:100%; margin:0; }
 body { background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; display:flex; }
 button, select, textarea, input { font:inherit; color:inherit; }

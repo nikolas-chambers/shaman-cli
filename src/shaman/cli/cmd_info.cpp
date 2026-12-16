@@ -544,11 +544,11 @@ int cmd_mcp(App& app, const Args& args) {
     if (root.contains("mcp") && root["mcp"].is_object()) root["mcp"].erase(name);
     if (root.contains("memoryProviders")) {
       auto& mp = root["memoryProviders"];
-      if (mp.is_array())
+      if (mp.is_array()) {
         mp.erase(std::remove_if(mp.begin(), mp.end(),
                                 [&](const Json& e) { return e.is_object() && e.value("server", "") == name; }),
                  mp.end());
-      else if (mp.is_object() && mp.value("server", "") == name)
+      } else if (mp.is_object() && mp.value("server", "") == name)
         root.erase("memoryProviders");
     }
     std::ofstream out(target, std::ios::trunc);
@@ -590,9 +590,96 @@ int cmd_mcp(App& app, const Args& args) {
   return std::cerr << "usage: shaman mcp list|status|add <name> [url] [--write]|remove <name> [--write]|auth <name>|logout <name>|serve\n", 2;
 }
 
-int cmd_plugins(App& app, const Args&) {
+static Json read_plugin_manifest(const fs::path& dir) {
+  std::ifstream in(dir / "plugin.json");
+  if (!in) return Json::object();
+  try {
+    auto j = Json::parse(in);
+    return j.is_object() ? j : Json::object();
+  } catch (...) {
+    return Json::object();
+  }
+}
+
+static fs::path find_plugin_bundle(App& app, const std::string& name, Json* manifest = nullptr) {
+  for (auto base : {paths::config_dir() / "plugins", app.root / ".shaman" / "plugins"}) {
+    std::error_code ec;
+    auto direct = base / name;
+    if (fs::is_directory(direct, ec)) {
+      if (manifest) *manifest = read_plugin_manifest(direct);
+      return direct;
+    }
+    for (auto& e : fs::directory_iterator(base, ec)) {
+      if (!e.is_directory(ec) || e.path().filename().string().ends_with(".removed")) continue;
+      auto m = read_plugin_manifest(e.path());
+      if (m.value("name", "") == name) {
+        if (manifest) *manifest = m;
+        return e.path();
+      }
+    }
+  }
+  return {};
+}
+
+int cmd_plugins(App& app, const Args& args) {
+  auto& pos = args.positional;
+  std::string sub = pos.size() > 1 ? pos[1] : "list";
+  if (sub == "update") {
+    if (pos.size() < 3) return std::cerr << "usage: shaman plugin update <name>\n", 2;
+    Json manifest;
+    auto dir = find_plugin_bundle(app, pos[2], &manifest);
+    if (dir.empty()) return std::cerr << "no plugin bundle named " << pos[2] << "\n", 1;
+    process::Options opts;
+    opts.cwd = dir;
+    opts.timeout = std::chrono::minutes(5);
+    opts.separate_stderr = true;
+    Result<process::Output> r = fail("no update command");
+    if (manifest.contains("update") && manifest["update"].is_string())
+      r = process::shell(manifest["update"].get<std::string>(), opts);
+    else if (manifest.contains("update") && manifest["update"].is_array())
+      r = process::run(manifest["update"].get<std::vector<std::string>>(), opts);
+    else if (fs::exists(dir / ".git"))
+      r = process::run({"git", "pull", "--ff-only"}, opts);
+    else
+      return std::cerr << "plugin " << pos[2] << " is not updateable in place (no update command and no .git checkout)\n", 1;
+    if (!r) return std::cerr << "plugin update failed: " << r.error().message << "\n", 1;
+    std::cout << r->output;
+    if (!r->error.empty()) std::cerr << r->error;
+    if (r->exit_code != 0) return std::cerr << "plugin update exited " << r->exit_code << "\n", 1;
+    std::cout << "plugin " << pos[2] << " updated (or already current)\n";
+    return 0;
+  }
+  if (sub == "remove") {
+    if (pos.size() < 3) return std::cerr << "usage: shaman plugin remove <name> [--write]\n", 2;
+    auto dir = find_plugin_bundle(app, pos[2]);
+    if (dir.empty()) return std::cerr << "no plugin bundle named " << pos[2] << "\n", 1;
+    if (!args.has("write")) {
+      std::cout << "would remove " << pos[2] << " (" << dir.string() << ") — re-run with --write\n";
+      return 0;
+    }
+    auto target = dir;
+    target += ".removed";
+    std::error_code ec;
+    if (fs::exists(target, ec)) return std::cerr << target.string() << " already exists; remove it first\n", 1;
+    fs::rename(dir, target, ec);
+    if (ec) return std::cerr << "cannot remove plugin bundle: " << ec.message() << "\n", 1;
+    std::cout << "removed " << pos[2] << " (moved aside to " << target.string() << ")\n";
+    return 0;
+  }
+  if (sub != "list" && sub != "ls" && sub != "status") {
+    std::cerr << "usage: shaman plugin list|update <name>|remove <name> [--write]\n";
+    return 2;
+  }
   if (app.plugins.empty()) std::cout << "no plugins loaded (see docs/PLUGINS.md)\n";
-  for (auto& p : app.plugins.plugins()) std::cout << "  " << p->name() << "\n";
+  for (auto& p : app.plugins.plugins()) {
+    if (auto* proc = dynamic_cast<plugin::ProcessPlugin*>(p.get())) {
+      std::cout << "  " << proc->name();
+      if (!proc->version().empty()) std::cout << " " << proc->version();
+      std::cout << " tools=" << proc->tools().size() << " " << proc->dir().string() << "\n";
+    } else {
+      std::cout << "  " << p->name() << "\n";
+    }
+  }
   return 0;
 }
 

@@ -68,11 +68,16 @@ class ProcessPlugin final : public Hooks, public std::enable_shared_from_this<Pr
 
   const std::vector<Json>& tools() const { return tools_; }
   Result<Json> call(const std::string& method, const Json& params, std::chrono::milliseconds timeout);
+  const std::string& version() const { return version_; }
+  const fs::path& dir() const { return dir_; }
+  void set_info(std::string version, fs::path dir) { version_ = std::move(version); dir_ = std::move(dir); }
 
  private:
   ProcessPlugin(process::Child child) : child_(std::move(child)) {}
   bool wants(const std::string& hook) const;
   std::string name_;
+  std::string version_;
+  fs::path dir_;
   std::vector<std::string> hooks_;
   std::vector<Json> tools_;
   process::Child child_;

@@ -1,0 +1,13 @@
+{
+  "name": "context-tree",
+  "version": "0.1.0",
+  "description": "Experimental priority filing for long-context pruning and compaction",
+  "main": "context_tree.py",
+  "permissions": {
+    "filesystem": "project",
+    "network": false,
+    "process": "plugin-only",
+    "writes": [".shaman/context-tree.json"]
+  },
+  "contextCost": "low (metadata index only)"
+}

@@ -2,6 +2,11 @@
 
 #include "shaman/core/log.hpp"
 #include "shaman/core/paths.hpp"
+#include "shaman/core/strings.hpp"
+
+#include <cctype>
+#include <fstream>
+#include <sstream>
 #include "shaman/version.hpp"
 
 namespace shaman::plugin {
@@ -95,14 +100,15 @@ namespace {
 
 class PluginTool final : public tool::Tool {
  public:
-  PluginTool(std::shared_ptr<ProcessPlugin> p, Json spec) : plugin_(std::move(p)), spec_(std::move(spec)) {}
+  PluginTool(std::shared_ptr<ProcessPlugin> p, Json spec, std::string remote_name = "")
+      : plugin_(std::move(p)), spec_(std::move(spec)), remote_name_(remote_name.empty() ? spec_.value("name", "") : std::move(remote_name)) {}
   std::string name() const override { return spec_.value("name", ""); }
   std::string description() const override { return spec_.value("description", ""); }
   Json schema() const override { return spec_.value("parameters", Json{{"type", "object"}, {"properties", Json::object()}}); }
   tool::Output run(const Json& input, tool::Context& ctx) override {
     if (!ctx.permit(spec_.value("permission", "plugin"), name(), plugin_->name() + ": " + name()))
       return tool::error("permission denied");
-    auto r = plugin_->call("tool.call", {{"name", name()}, {"input", input}, {"session", ctx.session_id},
+    auto r = plugin_->call("tool.call", {{"name", remote_name_}, {"input", input}, {"session", ctx.session_id},
                                          {"root", ctx.root.string()}}, std::chrono::minutes(10));
     if (!r) return tool::error(r.error().message);
     return {tool::truncate(r->value("output", "")), r->value("is_error", false), r->value("title", name())};
@@ -111,33 +117,132 @@ class PluginTool final : public tool::Tool {
  private:
   std::shared_ptr<ProcessPlugin> plugin_;
   Json spec_;
+  std::string remote_name_;
 };
 
 }  // namespace
 
 void Host::add(std::shared_ptr<Hooks> hooks) { hooks_.push_back(std::move(hooks)); }
 
+namespace {
+
+struct PendingPlugin {
+  std::vector<std::string> command;
+  fs::path dir;
+  std::string version;
+};
+
+std::string resolve_entry(const fs::path& dir, const std::string& entry) {
+  fs::path p(entry);
+  return p.is_absolute() ? p.string() : (dir / p).lexically_normal().string();
+}
+
+bool load_bundle(const fs::path& dir, PendingPlugin& out) {
+  auto manifest_path = dir / "plugin.json";
+  std::error_code ec;
+  if (!fs::is_regular_file(manifest_path, ec)) return false;
+  std::ifstream in(manifest_path);
+  if (!in) return false;
+  Json m;
+  try {
+    m = Json::parse(in);
+  } catch (...) {
+    log::warn("plugin bundle " + dir.string() + ": invalid plugin.json");
+    return false;
+  }
+  if (!m.is_object()) return false;
+  out.dir = dir;
+  out.version = m.value("version", "");
+  auto from_value = [&](const Json& v) -> std::vector<std::string> {
+    std::vector<std::string> cmd;
+    if (v.is_string()) {
+      auto e = resolve_entry(dir, v.get<std::string>());
+      if (fs::is_regular_file(e, ec)) cmd = {e};
+    } else if (v.is_array()) {
+      for (auto& part : v) {
+        if (!part.is_string()) continue;
+        auto e = part.get<std::string>();
+        bool looks_path = e.find('/') != std::string::npos || e.ends_with(".py") || e.ends_with(".sh") ||
+                          e.ends_with(".js") || e.ends_with(".ts");
+        cmd.push_back(looks_path ? resolve_entry(dir, e) : e);
+      }
+    }
+    return cmd;
+  };
+  for (auto key : {"command", "main", "server", "entrypoint"}) {
+    if (m.contains(key)) out.command = from_value(m[key]);
+    if (!out.command.empty()) break;
+  }
+  if (out.command.empty()) log::warn("plugin bundle " + dir.string() + ": no main/command entrypoint");
+  return !out.command.empty();
+}
+
+std::string tool_prefix(const std::string& plugin_name) {
+  std::string p = plugin_name;
+  for (char& c : p)
+    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') c = '_';
+  return p;
+}
+
+}  // namespace
+
 void Host::load(const Config& config, const fs::path& root, tool::Registry& tools) {
-  std::vector<std::vector<std::string>> commands;
+  std::vector<PendingPlugin> pending;
   for (auto& entry : config.raw.value("plugin", Json::array())) {
-    if (entry.is_string()) commands.push_back({paths::resolve(root, entry.get<std::string>()).string()});
-    else if (entry.is_object() && entry.contains("command")) commands.push_back(entry["command"].get<std::vector<std::string>>());
+    if (entry.is_string()) {
+      auto path = paths::resolve(root, entry.get<std::string>());
+      PendingPlugin bundle;
+      std::error_code ec;
+      if (fs::is_directory(path, ec) && load_bundle(path, bundle)) {
+        pending.push_back(std::move(bundle));
+      } else {
+        pending.push_back({{path.string()}, {}, ""});
+      }
+    } else if (entry.is_object()) {
+      std::string dir_value;
+      if (entry.contains("path") && entry["path"].is_string()) dir_value = entry["path"].get<std::string>();
+      else if (entry.contains("dir") && entry["dir"].is_string()) dir_value = entry["dir"].get<std::string>();
+      if (!dir_value.empty()) {
+        auto dir = paths::resolve(root, dir_value);
+        PendingPlugin bundle;
+        if (load_bundle(dir, bundle)) pending.push_back(std::move(bundle));
+        else if (fs::is_regular_file(dir)) pending.push_back({{dir.string()}, {}, ""});
+      } else if (entry.contains("command")) {
+        auto cmd = entry["command"].get<std::vector<std::string>>();
+        if (!cmd.empty()) pending.push_back({cmd, {}, ""});
+      }
+    }
   }
   for (auto dir : {paths::config_dir() / "plugins", root / ".shaman" / "plugins"}) {
     std::error_code ec;
     for (auto& e : fs::directory_iterator(dir, ec)) {
+      if (e.is_directory(ec) && e.path().filename().string().ends_with(".removed")) continue;
+      if (e.is_directory(ec)) {
+        PendingPlugin bundle;
+        if (load_bundle(e.path(), bundle)) pending.push_back(std::move(bundle));
+        continue;
+      }
       auto perms = e.status(ec).permissions();
       bool exec = (perms & fs::perms::owner_exec) != fs::perms::none;
-      if (e.is_regular_file(ec) && exec) commands.push_back({e.path().string()});
+      if (e.is_regular_file(ec) && exec) pending.push_back({{e.path().string()}, {}, ""});
     }
   }
-  for (auto& cmd : commands) {
+  for (auto& item : pending) {
+    auto& cmd = item.command;
     auto p = ProcessPlugin::start(cmd, root);
     if (!p) {
       log::warn("plugin " + cmd.front() + ": " + p.error().message);
       continue;
     }
-    for (auto& spec : (*p)->tools()) tools.add(std::make_unique<PluginTool>(*p, spec));
+    (*p)->set_info(item.version, item.dir);
+    auto prefix = tool_prefix((*p)->name());
+    for (auto& spec : (*p)->tools()) {
+      auto remote_name = spec.value("name", "");
+      if (remote_name.empty()) continue;
+      auto advertised = spec;
+      if (!prefix.empty() && remote_name.rfind(prefix + "_", 0) != 0) advertised["name"] = prefix + "_" + remote_name;
+      tools.add(std::make_unique<PluginTool>(*p, advertised, remote_name));
+    }
     add(*p);
   }
 }

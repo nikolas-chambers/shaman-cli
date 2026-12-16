@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-linux:
     runs-on: ubuntu-24.04
     permissions:
       contents: write  # create the release and upload assets on v* tags
@@ -19,21 +19,82 @@ jobs:
 
       - name: Install dependencies
         run: |
+          sudo dpkg --add-architecture arm64
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libcurl4-openssl-dev libssl-dev nlohmann-json3-dev zip
+          sudo apt-get install -y cmake ninja-build zip libcurl4-openssl-dev libssl-dev nlohmann-json3-dev libwebkit2gtk-4.1-dev g++-aarch64-linux-gnu libcurl4-openssl-dev:arm64 libssl-dev:arm64
 
-      # scripts/package.sh builds Release+static into build-release/ and
-      # writes releases/shaman-<version>-linux-x64.zip.
+      # Cross-build linux-arm64 first: scripts/package.sh bundles
+      # build-arm64/shaman into the arm64 zip when it exists.
+      - name: Cross-build linux-arm64
+        run: |
+          cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux-gnu.cmake -DCMAKE_BUILD_TYPE=Release -DSHAMAN_BUILD_TESTS=OFF -DSHAMAN_STATIC=ON -DSHAMAN_BUILD_DESKTOP=OFF
+          cmake --build build-arm64
+
+      # scripts/package.sh builds Release+static into build-release/ (with
+      # the desktop app, since libwebkit2gtk-4.1-dev is installed) and
+      # writes releases/shaman-<version>-linux-x64.zip plus the arm64 zip.
       - name: Build and package
         run: bash scripts/package.sh
 
+      # Bare binaries, as in the v0.1.0 release. The Termux asset was the
+      # same arm64 binary under a second name; keep that.
+      - name: Stage bare binaries
+        run: |
+          cp build-release/shaman releases/shaman-linux-x64
+          cp build-arm64/shaman releases/shaman-linux-arm64
+          cp build-arm64/shaman releases/shaman-android-termux-aarch64
+          ls -l releases/
+
       - uses: actions/upload-artifact@v4
         with:
-          name: shaman-linux-x64
-          path: releases/*.zip
+          name: shaman-linux
+          path: releases/*
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: releases/*.zip
+          files: releases/*
+
+  build-windows:
+    runs-on: windows-2022
+    permissions:
+      contents: write  # create the release and upload assets on v* tags
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (vcpkg)
+        shell: pwsh
+        run: vcpkg install libcurl:x64-windows nlohmann-json:x64-windows
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DCMAKE_BUILD_TYPE=Release -DSHAMAN_BUILD_TESTS=OFF -DSHAMAN_STATIC=ON -DSHAMAN_BUILD_DESKTOP=OFF
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build-win --config Release --parallel
+
+      - name: Stage zip and bare binary
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(shaman-cli VERSION ([0-9.]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+          $name = "shaman-$version-windows-x64"
+          New-Item -ItemType Directory -Force "releases/$name" | Out-Null
+          Copy-Item "build-win/Release/shaman.exe" "releases/$name/"
+          Copy-Item shaman.ini.example, README.md, LICENSE "releases/$name/"
+          Compress-Archive -Path "releases/$name" -DestinationPath "releases/$name.zip"
+          Copy-Item "build-win/Release/shaman.exe" "releases/shaman-windows-x64.exe"
+          Get-ChildItem releases | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shaman-windows-x64
+          path: releases/*
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: releases/*

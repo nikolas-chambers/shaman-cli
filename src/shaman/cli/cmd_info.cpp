@@ -207,7 +207,12 @@ int cmd_fork(App& app, const Args& args) {
   auto s = pick(app, args);
   if (!s) return std::cerr << s.error().message << "\n", 1;
   session::Runner runner(app.services(nullptr, nullptr, false));
-  size_t n = args.get("turn") ? std::stoul(*args.get("turn")) - 1 : SIZE_MAX;
+  size_t n = SIZE_MAX;
+  if (auto turn = args.get("turn")) {
+    auto parsed = str::parse_uint(*turn);
+    if (!parsed || *parsed == 0) return std::cerr << "usage: shaman fork [id] [--turn N]\n", 2;
+    n = size_t(*parsed) - 1;
+  }
   auto f = runner.fork(*s, n);
   if (!f) return std::cerr << f.error().message << "\n", 1;
   std::cout << "forked " << s->id << " -> " << f->id << " (continue with: shaman -s " << f->id << ")\n";
@@ -258,7 +263,9 @@ int cmd_share(App& app, const Args& args) {
 }
 
 int cmd_stats(App& app, const Args& args) {
-  int days = std::stoi(args.get("days").value_or("0"));
+  auto days_parsed = str::parse_int(args.get("days").value_or("0"));
+  if (!days_parsed || *days_parsed < 0 || *days_parsed > 36500) return std::cerr << "usage: shaman stats [--days N]\n", 2;
+  int days = int(*days_parsed);
   auto st = session::compute_stats(*app.store, days);
   std::cout << std::format("{}\n  sessions {}   turns {}   messages {}\n  tokens {} in / {} out ({} cached)   cost ${:.4f}\n"
                            "  tool calls {} ({} errors)\n",

@@ -141,8 +141,9 @@ Result<std::string> question_terminal(const tool::Question& q) {
   for (auto& part : str::split(line, ',')) {
     auto t = str::trim(part);
     bool num = !t.empty() && std::all_of(t.begin(), t.end(), ::isdigit);
-    if (!num || std::stoul(t) < 1 || std::stoul(t) > q.options.size()) return line;  // free-form answer
-    picked.push_back(q.options[std::stoul(t) - 1]);
+    auto parsed = num ? str::parse_uint(t) : std::nullopt;
+    if (!parsed || *parsed < 1 || *parsed > q.options.size()) return line;  // free-form answer
+    picked.push_back(q.options[size_t(*parsed) - 1]);
   }
   return str::join(picked, ", ");
 }

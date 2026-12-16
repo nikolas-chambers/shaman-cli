@@ -74,7 +74,11 @@ Result<Request> Connection::read_request(size_t max_body) {
     req.headers[str::lower(str::trim(ls[i].substr(0, colon)))] = str::trim(ls[i].substr(colon + 1));
   }
   size_t length = 0;
-  if (auto cl = req.header("content-length"); !cl.empty()) length = std::stoul(cl);
+  if (auto cl = req.header("content-length"); !cl.empty()) {
+    auto parsed = str::parse_uint(cl);
+    if (!parsed) return fail("bad content-length");
+    length = size_t(*parsed);
+  }
   if (length > max_body) return fail("body too large");
   req.body = buf.substr(header_end + 4);
   while (req.body.size() < length) {

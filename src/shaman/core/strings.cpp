@@ -1,6 +1,7 @@
 #include "shaman/core/strings.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <format>
 #include <regex>
@@ -12,6 +13,24 @@ std::string trim(std::string_view s) {
   if (b == std::string_view::npos) return {};
   auto e = s.find_last_not_of(" \t\r\n");
   return std::string(s.substr(b, e - b + 1));
+}
+
+std::optional<int64_t> parse_int(std::string_view s) {
+  auto t = trim(s);
+  if (t.empty()) return std::nullopt;
+  int64_t v = 0;
+  auto [ptr, ec] = std::from_chars(t.data(), t.data() + t.size(), v);
+  if (ec != std::errc{} || ptr != t.data() + t.size()) return std::nullopt;
+  return v;
+}
+
+std::optional<uint64_t> parse_uint(std::string_view s) {
+  auto t = trim(s);
+  if (t.empty()) return std::nullopt;
+  uint64_t v = 0;
+  auto [ptr, ec] = std::from_chars(t.data(), t.data() + t.size(), v);
+  if (ec != std::errc{} || ptr != t.data() + t.size()) return std::nullopt;
+  return v;
 }
 
 std::string lower(std::string_view s) {
@@ -179,8 +198,8 @@ std::string html_unescape(std::string s) {
   size_t last = 0;
   for (auto it = begin; it != std::sregex_iterator(); ++it) {
     out += s.substr(last, it->position() - last);
-    int code = std::stoi((*it)[1]);
-    out += code < 128 ? std::string(1, char(code)) : it->str();
+    auto code = parse_int((*it)[1].str());
+    out += code && *code >= 0 && *code < 128 ? std::string(1, char(*code)) : it->str();
     last = it->position() + it->length();
   }
   return out + s.substr(last);

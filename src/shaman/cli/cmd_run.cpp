@@ -233,7 +233,12 @@ int cmd_repl(App& app, Options o) {
         continue;
       }
       if (cmd == "revert" || cmd == "fork") {
-        size_t n = arg.empty() ? (cmd == "fork" ? SIZE_MAX : runner.turns(*s).size()) : std::stoul(arg);
+        size_t n = arg.empty() ? (cmd == "fork" ? SIZE_MAX : runner.turns(*s).size()) : 0;
+        if (!arg.empty()) {
+          auto parsed = str::parse_uint(arg);
+          if (!parsed || *parsed == 0) { std::cout << "usage: /" << cmd << " <turn number> (see /turns)\n"; continue; }
+          n = size_t(*parsed);
+        }
         if (cmd == "revert") {
           if (n == 0) { std::cout << "usage: /revert <turn number> (see /turns)\n"; continue; }
           auto r = runner.revert(*s, n - 1);

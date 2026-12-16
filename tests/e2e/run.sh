@@ -294,6 +294,7 @@ pids+=($!)
 for _ in $(seq 50); do grep -q "listening on" "$tmp/serve.out" 2>/dev/null && break; sleep 0.1; done
 srv="$(awk '/listening on/ {print $5}' "$tmp/serve.out")"
 check "server health"        '"version"'                  curl -s --noproxy '*' "$srv/health"
+check "server rejects foreign host" "403"                  bash -c "curl -s --noproxy '*' -H 'Host: evil.example' -o /dev/null -w '%{http_code}' '$srv/health'"
 check "server web ui"        "<title>shaman</title>"      curl -s --noproxy '*' "$srv/"
 check "server config redacted" "[redacted]"              curl -s --noproxy '*' "$srv/config"
 check "server config hides secret" "hidden"              bash -c "! curl -s --noproxy '*' '$srv/config' | grep -q sk-test-secret && echo hidden"

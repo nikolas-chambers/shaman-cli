@@ -17,6 +17,7 @@
 #include "shaman/core/id.hpp"
 #include "shaman/core/log.hpp"
 #include "shaman/core/net.hpp"
+#include "shaman/core/strings.hpp"
 #include "shaman/version.hpp"
 #include "shaman/update/update.hpp"
 
@@ -69,6 +70,26 @@ Json redacted_config(Json v, bool in_env = false) {
       value = redacted_config(std::move(value), in_env || lower == "environment" || lower == "env");
   }
   return v;
+}
+
+bool token_equal(std::string_view a, std::string_view b) {
+  size_t diff = a.size() ^ b.size();
+  size_t n = std::max(a.size(), b.size());
+  for (size_t i = 0; i < n; ++i) {
+    unsigned char ca = i < a.size() ? static_cast<unsigned char>(a[i]) : 0;
+    unsigned char cb = i < b.size() ? static_cast<unsigned char>(b[i]) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff == 0;
+}
+
+bool loopback_host_header(std::string_view hv) {
+  auto host = str::lower(str::trim(hv));
+  if (host.empty()) return true;  // HTTP/1.0 clients may omit Host
+  if (host.starts_with("[::1]")) return true;
+  auto colon = host.rfind(':');
+  if (colon != std::string::npos && host.find(']') == std::string::npos) host = host.substr(0, colon);
+  return host == "127.0.0.1" || host == "localhost" || host == "::1";
 }
 
 // Per-session runtime: one Runner (keeps read files, todos, "always" grants) and a cancel flag.
@@ -180,13 +201,17 @@ class Server {
     auto req = c.read_request();
     if (!req) return;
     log::debug(log::Cat::http, "server {} {}", req->method, req->path);
+    if (!loopback_host_header(req->header("host"))) {
+      c.json(403, R"({"error":"forbidden host"})");
+      return;
+    }
     if (req->method == "OPTIONS") {
       c.respond(204, "text/plain", "", {{"Access-Control-Allow-Methods", "GET, POST, DELETE"},
                                         {"Access-Control-Allow-Headers", "Content-Type, Authorization"}});
       return;
     }
     bool page = req->method == "GET" && (req->path == "/" || req->path == "/index.html");  // static; API calls still need the token
-    if (!page && !opts_.token.empty() && req->header("authorization") != "Bearer " + opts_.token) {
+    if (!page && !opts_.token.empty() && !token_equal(req->header("authorization"), "Bearer " + opts_.token)) {
       c.json(401, R"({"error":"unauthorized"})");
       return;
     }

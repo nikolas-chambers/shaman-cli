@@ -102,7 +102,11 @@ Result<std::optional<Json>> Client::read_message(milliseconds wait) {
     if (!*line) return std::optional<Json>{};
     auto l = str::trim(**line);
     if (l.empty()) break;
-    if (str::lower(l).starts_with("content-length:")) length = std::stoul(l.substr(15));
+    if (str::lower(l).starts_with("content-length:")) {
+      auto parsed = str::parse_uint(l.substr(15));
+      if (!parsed || *parsed > 64ull * 1024 * 1024) return fail("lsp " + spec_.id + ": bad content-length");
+      length = size_t(*parsed);
+    }
   }
   auto body = child_.read_exact(length, wait);
   if (!body) return std::unexpected(body.error());

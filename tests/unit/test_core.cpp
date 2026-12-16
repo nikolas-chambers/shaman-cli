@@ -54,6 +54,17 @@ TEST(config_substitution) {
   CHECK_EQ(j["nested"]["b"].get<std::string>(), std::string(""));
 }
 
+TEST(parse_int_checked) {
+  CHECK(str::parse_int(" 42 ") == std::optional<int64_t>(42));
+  CHECK(str::parse_int("-7") == std::optional<int64_t>(-7));
+  CHECK(!str::parse_int("12x"));
+  CHECK(!str::parse_int("99999999999999999999999"));
+  CHECK(!str::parse_int(""));
+  CHECK(str::parse_uint("0") == std::optional<uint64_t>(0));
+  CHECK(!str::parse_uint("-1"));
+  CHECK(!str::parse_uint("18446744073709551616"));
+}
+
 TEST(memory_provider_config) {
   auto cfg = Config::from_json({{"memoryProviders", Json::array({Json{{"server", "meko"},
                                                                       {"datapackId", "dp-test"},

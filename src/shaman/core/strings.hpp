@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,6 +15,10 @@ std::vector<std::string> lines(std::string_view s);
 std::string join(const std::vector<std::string>& parts, std::string_view sep);
 std::string replace_all(std::string s, std::string_view from, std::string_view to);
 size_t count(std::string_view haystack, std::string_view needle);
+
+// Checked whole-string decimal parsing (nullopt on malformed/overflow).
+std::optional<int64_t> parse_int(std::string_view s);
+std::optional<uint64_t> parse_uint(std::string_view s);
 
 // Shell-style wildcard over a flat string: '*' matches anything, '?' one char.
 bool wildcard(std::string_view pattern, std::string_view text);

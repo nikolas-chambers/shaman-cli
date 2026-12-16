@@ -6,7 +6,9 @@
 scan it with a phone on the same Wi-Fi to open the full web UI there. `--pair=app` encodes a `shaman://connect` link
 for the Shaman Android app instead. Anyone with the link can use shaman on that machine, so keep it private and stop
 the server when you are done.
-With `--token`, API calls need `Authorization: Bearer T`. `shaman web` does the same on a free port and opens a
+With `--token`, API calls need `Authorization: Bearer T`. For non-loopback hosts shaman generates a run token
+when none is given (pass `--no-token` only for trusted/private networks); loopback hosts are also validated
+against DNS-rebinding style `Host` headers. `shaman web` does the same on a free port and opens a
 browser; `shaman-desktop` embeds it in a native window.
 
 | Method | Path | |

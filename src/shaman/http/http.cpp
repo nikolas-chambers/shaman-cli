@@ -137,21 +137,25 @@ std::string Response::header(const std::string& name) const {
 
 int Response::retry_after_s() const {
   auto number = [](const std::string& value) -> int {
-    try {
-      return std::max(0, int(std::stoll(str::trim(value))));
-    } catch (...) {
-      return 0;
-    }
+    auto v = str::parse_int(value);
+    if (!v) return 0;
+    if (*v < 0) return 0;
+    if (*v > 30 * 24 * 3600) return 30 * 24 * 3600;
+    return int(*v);
   };
   if (auto v = header("retry-after"); !v.empty())
     if (int n = number(v); n > 0) return n;
   if (auto v = header("x-ratelimit-reset-after"); !v.empty())
     if (int n = number(v); n > 0) return n;
-  if (auto v = header("x-ratelimit-reset"); !v.empty())  // epoch seconds
-    if (long long at = std::stoll(str::trim(v)); at > 0) {
+  if (auto v = header("x-ratelimit-reset"); !v.empty()) {  // epoch seconds
+    if (auto at = str::parse_int(v); at && *at > 0) {
       auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-      return int(std::max<long long>(0, at - now));
+      long long diff = *at - now;
+      if (diff < 0) return 0;
+      if (diff > 30 * 24 * 3600) return 30 * 24 * 3600;
+      return int(diff);
     }
+  }
   return 0;
 }
 

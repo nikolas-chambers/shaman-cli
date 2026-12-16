@@ -95,7 +95,8 @@ options:
       --no-mcp                   skip MCP servers and plugins
       --port <n>                 serve/web port
       --host <addr>              serve/web address (default 127.0.0.1)
-      --token <t>                require this bearer token for the API
+      --token <t>                require this bearer token for the API (auto-generated for non-loopback hosts)
+      --no-token               disable API token requirement (not recommended off-loopback)
       --pair[=app]               serve on the local network with a token and show a QR code for your phone
       --debug[=categories]       debug log: all, or any of config provider http sse
                                  tool permission session agent mcp
@@ -138,7 +139,7 @@ int main(int argc, char** argv) {
   auto args = parse_args(argc, argv,
                          {"continue", "yolo", "reasoning", "no-mcp", "help", "version", "refresh", "debug", "plain",
                           "all", "check", "dry-run", "verbose", "pair", "write", "no-capture", "no-retrieve",
-                          "sanitize", "redact", "read-only"},
+                          "sanitize", "redact", "read-only", "no-token"},
                          {{"m", "model"}, {"a", "agent"}, {"c", "continue"}, {"s", "session"}, {"h", "help"},
                           {"v", "version"}, {"f", "file"}, {"o", "output"}});
 
@@ -192,13 +193,28 @@ int main(int argc, char** argv) {
   if (cmd == "serve" || cmd == "web") {
     server::Options so;
     so.host = args.get("host").value_or("127.0.0.1");
-    so.port = std::stoi(args.get("port").value_or(cmd == "web" ? "0" : "4096"));
+    {
+      auto port_value = args.get("port").value_or(cmd == "web" ? "0" : "4096");
+      auto parsed_port = str::parse_int(port_value);
+      if (!parsed_port || *parsed_port < 0 || *parsed_port > 65535)
+        return std::cerr << "invalid --port: " << port_value << "\n", 2;
+      so.port = int(*parsed_port);
+    }
     so.token = args.get("token").value_or("");
     so.allow_all = o.yolo;
     auto pair = args.get("pair");  // --pair: reachable on the LAN with a token, and a QR code to scan
     if (pair) {
       if (!args.get("host")) so.host = "0.0.0.0";
       if (so.token.empty()) so.token = mcp::oauth::random_token(18);
+    }
+    {
+      auto host = str::lower(so.host);
+      bool loopback = host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]";
+      if (!loopback && so.token.empty() && !args.has("no-token")) {
+        so.token = mcp::oauth::random_token(18);
+        std::cout << "warning: non-loopback server requires a token; generated one for this run: token=" << so.token << "\n";
+        std::cout << "pass it as Authorization: Bearer <token>, or restart with --no-token to disable auth (not recommended)\n";
+      }
     }
     so.on_listen = [web = cmd == "web", pair, token = so.token, root = a.root](const std::string& url) {
       if (pair) {

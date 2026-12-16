@@ -90,6 +90,19 @@ void ProcessPlugin::chat_message(const std::string& session, std::string& text) 
   if (r && r->contains("text")) text = (*r)["text"].get<std::string>();
 }
 
+Json ProcessPlugin::models_enrich() {
+  if (!wants("models.enrich")) return Json::array();
+  auto r = call("models.enrich", Json::object(), 10s);
+  if (!r) {
+    log::warn(r.error().message);
+    return Json::array();
+  }
+  if (r->is_array()) return *r;
+  if (r->contains("models") && (*r)["models"].is_array()) return (*r)["models"];
+  log::warn(std::format("plugin {}: models.enrich must return an array", name_));
+  return Json::array();
+}
+
 void ProcessPlugin::event(const std::string& type, const Json& data) {
   if (!wants("event") && !wants(type)) return;
   std::lock_guard lock(mu_);
@@ -269,6 +282,15 @@ void Host::chat_message(const std::string& session, std::string& text) {
 }
 void Host::event(const std::string& type, const Json& data) {
   for (auto& h : hooks_) h->event(type, data);
+}
+Json Host::model_enrichments() {
+  Json out = Json::array();
+  for (auto& h : hooks_) {
+    auto v = h->models_enrich();
+    if (v.is_array())
+      for (auto& e : v) out.push_back(e);
+  }
+  return out;
 }
 
 }  // namespace shaman::plugin

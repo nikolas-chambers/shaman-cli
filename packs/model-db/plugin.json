@@ -1,0 +1,13 @@
+{
+  "name": "model-db",
+  "version": "0.1.0",
+  "description": "Curated per-model settings (timeout/context/cost/...) applied via the models.enrich hook",
+  "main": "model_db.py",
+  "permissions": {
+    "filesystem": "none",
+    "network": false,
+    "process": "plugin-only",
+    "writes": []
+  },
+  "contextCost": "none (no tool schemas sent unless status/search are called)"
+}

@@ -18,7 +18,43 @@ static usage::Limits limits_from(const Json& v, usage::Limits base) {
   return base;
 }
 
-Registry::Registry(const Config& config, const auth::Store& auth) : config_(config), auth_(auth), providers_(builtin()) {
+// Apply one model spec ({name, context, output, cost, vision, ...}) onto
+// `info`, in place. Shared by user config and plugin model enrichments so
+// both speak identical field semantics. Only fields present are touched.
+static void apply_model_spec(ModelInfo& info, const Json& m) {
+  if (!m.is_object()) return;
+  if (auto v = m.find("name"); v != m.end() && v->is_string()) info.name = *v;
+  if (auto c = m.find("context"); c != m.end()) {  // a number is the window; an object holds tweaks
+    if (c->is_number() && c->get<int64_t>() > 0) info.context = c->get<int64_t>();
+    else if (c->is_object()) {
+      info.context_options = *c;
+      if (auto w = c->find("window"); w != c->end() && w->is_number() && w->get<int64_t>() > 0) info.context = w->get<int64_t>();
+    }
+  }
+  if (auto v = m.find("output"); v != m.end() && v->is_number() && v->get<int64_t>() > 0) info.output = v->get<int64_t>();
+  if (auto v = m.find("timeout"); v != m.end() && v->is_number()) info.timeout_s = v->get<int>();
+  if (auto v = m.find("vision"); v != m.end() && v->is_boolean()) info.vision = *v;
+  if (auto v = m.find("free"); v != m.end() && v->is_boolean()) info.is_free = *v;
+  if (auto cost = m.find("cost"); cost != m.end() && cost->is_object()) {
+    if (auto v = cost->find("input"); v != cost->end() && v->is_number() && v->get<double>() >= 0) info.cost_input = v->get<double>();
+    if (auto v = cost->find("output"); v != cost->end() && v->is_number() && v->get<double>() >= 0) info.cost_output = v->get<double>();
+  }
+  if (auto v = m.find("api"); v != m.end() && v->is_string())
+    if (auto api = parse_api(v->get<std::string>())) info.api = *api;
+  if (auto v = m.find("temperature"); v != m.end() && v->is_number()) info.temperature = v->get<double>();
+  for (auto k : {"reasoningEffort", "reasoning_effort"})
+    if (auto v = m.find(k); v != m.end() && v->is_string()) info.reasoning_effort = *v;
+  if (auto b = m.find("body"); b != m.end() && b->is_object()) info.body = *b;
+  if (auto t = m.find("tools"); t != m.end() && t->is_object()) info.tools = *t;
+  info.limits = limits_from(m.value("limits", Json::object()), info.limits);
+  if (auto f = m.find("responseFormat"); f != m.end() && f->is_object()) info.response_format = *f;
+  if (auto v = m.find("toolChoice"); v != m.end() && v->is_string()) info.tool_choice = *v;
+  if (auto v = m.find("maxTokens"); v != m.end() && v->is_number_integer() && v->get<int64_t>() > 0) info.max_tokens = v->get<int64_t>();
+}
+
+Registry::Registry(const Config& config, const auth::Store& auth, const Json& model_enrichments)
+    : config_(config), auth_(auth), providers_(builtin()) {
+  apply_model_enrichments(model_enrichments);
   apply_config(config.provider);
 }
 
@@ -64,33 +100,56 @@ void Registry::apply_config(const Json& providers) {
       info.response_format = p->response_format;
       info.tool_choice = p->tool_choice;
       info.max_tokens = p->max_tokens;
-      info.name = m.value("name", info.name);
-      if (auto c = m.find("context"); c != m.end()) {  // a number is the window; an object holds tweaks
-        if (c->is_number()) info.context = c->get<int64_t>();
-        else if (c->is_object()) info.context_options = *c, info.context = c->value("window", info.context);
-      }
-      info.output = m.value("output", info.output);
-      info.timeout_s = m.value("timeout", info.timeout_s);
-      info.vision = m.value("vision", info.vision);
-      info.is_free = m.value("free", info.is_free);
-      if (auto cost = m.find("cost"); cost != m.end() && cost->is_object()) {
-        info.cost_input = cost->value("input", info.cost_input);
-        info.cost_output = cost->value("output", info.cost_output);
-      }
-      if (m.contains("api")) info.api = parse_api(m["api"].get<std::string>());
-      if (m.contains("temperature") && m["temperature"].is_number()) info.temperature = m["temperature"].get<double>();
-      for (auto k : {"reasoningEffort", "reasoning_effort"})
-        if (m.contains(k) && m[k].is_string()) info.reasoning_effort = m[k];
-      if (auto b = m.find("body"); b != m.end() && b->is_object()) info.body = *b;
-      if (auto t = m.find("tools"); t != m.end() && t->is_object()) info.tools = *t;
-      info.limits = limits_from(m.value("limits", Json::object()), info.limits);
-      if (auto f = m.find("responseFormat"); f != m.end() && f->is_object()) info.response_format = *f;
-      info.tool_choice = m.value("toolChoice", info.tool_choice);
-      if (auto v = m.find("maxTokens"); v != m.end() && v->is_number_integer()) info.max_tokens = v->get<int64_t>();
+      apply_model_spec(info, m);
       if (it != p->models.end()) *it = info;
       else p->models.push_back(info);
     }
     log::debug(log::Cat::config, "provider {} configured ({})", id, p->base_url);
+  }
+}
+
+// Plugin model enrichments: [{provider, id, ...model fields}]. A matching
+// known model is tweaked in place; an unknown model on a known provider is
+// added; an unknown provider is created only when the entry carries its own
+// baseURL (plus optional name/api/env/keyless), so a curated DB cannot invent
+// endpoints silently. Runs over builtin() and under apply_config().
+void Registry::apply_model_enrichments(const Json& enrichments) {
+  if (!enrichments.is_array()) return;
+  for (auto& e : enrichments) {
+    if (!e.is_object()) continue;
+    auto pid = e.value("provider", "");
+    auto mid = e.value("id", "");
+    if (pid.empty() || mid.empty()) continue;
+    ProviderInfo* p = nullptr;
+    for (auto& existing : providers_)
+      if (existing.id == pid) p = &existing;
+    if (!p) {
+      auto base = e.value("baseURL", "");
+      if (base.empty()) continue;  // unknown provider without an endpoint: skip
+      providers_.push_back({});
+      p = &providers_.back();
+      p->id = pid;
+      p->name = e.value("providerName", pid);  // "name" stays the model's name
+      if (auto api = parse_api(e.value("api", ""))) p->api = *api;
+      p->base_url = base;
+      if (auto v = e.find("env"); v != e.end() && v->is_array())
+        for (auto& s : *v)
+          if (s.is_string()) p->env.push_back(s.get<std::string>());
+      if (auto v = e.find("keyless"); v != e.end() && v->is_boolean()) p->keyless = *v;
+      p->any_model = true;
+    }
+    auto it = std::ranges::find_if(p->models, [&](const ModelInfo& x) { return x.id == mid; });
+    ModelInfo info = it != p->models.end() ? *it : ModelInfo{mid, mid};
+    if (it == p->models.end()) {  // new model inherits provider defaults, like config
+      info.limits = p->limits;
+      info.response_format = p->response_format;
+      info.tool_choice = p->tool_choice;
+      info.max_tokens = p->max_tokens;
+    }
+    apply_model_spec(info, e);
+    if (it != p->models.end()) *it = info;
+    else p->models.push_back(info);
+    log::debug(log::Cat::provider, "plugin enriched model {}/{} (ctx {} out {})", pid, mid, info.context, info.output);
   }
 }
 

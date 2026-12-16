@@ -13,7 +13,6 @@ Result<std::unique_ptr<App>> App::create(const std::filesystem::path& cwd, bool 
   if (!cfg) return std::unexpected(cfg.error());
   app->config = std::move(*cfg);
   app->auth = std::make_unique<auth::Store>(auth::Store::default_path());
-  app->providers = std::make_unique<provider::Registry>(app->config, *app->auth);
   app->agents = std::make_unique<agent::Registry>(app->config, app->root);
   tool::register_builtins(app->tools, app->root);
   app->lsp = std::make_unique<lsp::Manager>(app->config, app->root);
@@ -22,6 +21,10 @@ Result<std::unique_ptr<App>> App::create(const std::filesystem::path& cwd, bool 
     app->mcp = mcp::load(app->config, app->tools);
     app->plugins.load(app->config, app->root, app->tools);
   }
+  // Plugins load before the provider registry so their curated model
+  // enrichments land over the built-in catalog and under user config.
+  app->providers = std::make_unique<provider::Registry>(app->config, *app->auth,
+                                                        with_runtime ? app->plugins.model_enrichments() : Json::array());
   app->store = std::make_unique<session::Store>(paths::data_dir() / "projects" / paths::project_id(app->root) / "sessions");
   app->usage = std::make_unique<usage::Tracker>(paths::data_dir() / "usage.json");
   log::debug(log::Cat::session, "project {} -> {}", app->root.string(), app->store->dir().string());

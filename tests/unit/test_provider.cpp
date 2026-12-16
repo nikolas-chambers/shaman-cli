@@ -1,5 +1,10 @@
+#include <filesystem>
+
+#include "shaman/auth/auth.hpp"
+#include "shaman/config/config.hpp"
 #include "shaman/http/sse.hpp"
 #include "shaman/provider/openai_chat.hpp"
+#include "shaman/provider/registry.hpp"
 #include "test.hpp"
 
 using namespace shaman;
@@ -88,6 +93,38 @@ TEST(openai_thought_signature_roundtrip) {
   auto body = provider::openai_chat_body(req);
   CHECK_EQ(body["messages"][0]["tool_calls"][0]["extra_content"]["google"]["thought_signature"].get<std::string>(), std::string("SIG"));
   CHECK_EQ(llm::message_from_json(llm::to_json(req.messages[0])).tool_calls()[0].meta, call.meta);  // persisted
+}
+
+TEST(plugin_model_enrichment_precedence) {
+  Config cfg;
+  cfg.provider = Json::parse(R"({"anthropic":{"models":{"claude-sonnet-5":{"timeout":42}}}})");
+  auth::Store auth(std::filesystem::temp_directory_path() / "shaman-test-auth-missing.json", false);
+  Json enrichments = Json::parse(R"([
+    {"provider":"anthropic","id":"claude-sonnet-5","timeout":300,"context":999000},
+    {"provider":"anthropic","id":"claude-new-1","timeout":111,"output":222},
+    {"provider":"nope-no-base","id":"ghost-1","timeout":5},
+    {"provider":"acme","providerName":"Acme","id":"acme-1","baseURL":"https://acme.example/v1","env":["ACME_KEY"]}
+  ])");
+  provider::Registry reg(cfg, auth, enrichments);
+  auto* anthropic = reg.find("anthropic");
+  CHECK(anthropic != nullptr);
+  const provider::ModelInfo* sonnet = nullptr;
+  const provider::ModelInfo* added = nullptr;
+  for (auto& m : anthropic->models) {
+    if (m.id == "claude-sonnet-5") sonnet = &m;
+    if (m.id == "claude-new-1") added = &m;
+  }
+  CHECK(sonnet != nullptr);
+  CHECK_EQ(sonnet->timeout_s, 42);        // user config beats plugin
+  CHECK_EQ(sonnet->context, int64_t(999'000));  // plugin beats built-in catalog
+  CHECK(added != nullptr);                // unknown model on known provider is added
+  CHECK_EQ(added->timeout_s, 111);
+  CHECK_EQ(added->output, int64_t(222));
+  CHECK(reg.find("nope-no-base") == nullptr);  // unknown provider without baseURL is skipped
+  auto* acme = reg.find("acme");
+  CHECK(acme != nullptr);                 // unknown provider with baseURL is created
+  CHECK_EQ(acme->models.size(), size_t(1));
+  CHECK_EQ(acme->models[0].id, std::string("acme-1"));
 }
 
 TEST(openai_parallel_calls_same_index) {

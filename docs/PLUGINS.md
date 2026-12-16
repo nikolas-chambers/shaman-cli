@@ -47,6 +47,17 @@ shaman sends `initialize` `{version, protocol: 1, root}`; the plugin answers
 | `chat.system` | `agent, system` | `{"system": "..."}` |
 | `chat.message` | `session, text` | `{"text": "..."}` |
 | `tool.call` | `name, input, session, root` | `{"output", "is_error"?, "title"?}` (for tools you declared) |
+| `models.enrich` | `{}` (once, at startup) | `[{provider, id, ...}]` curated model entries — see below |
+
+`models.enrich` lets a plugin ship curated per-model metadata (context/output
+limits, cost, timeout, vision, reasoning effort, body extras — the same fields
+config `provider.<id>.models.<model>` accepts). Core merges the returned array
+over its built-in catalog and **under** user config, so config always wins.
+Unknown models on a known provider are added; an unknown provider is created
+only when the entry carries `baseURL`. Enrichments apply in runtime sessions
+(`run`, TUI, `serve`, ACP); inspection commands don't start plugins. The
+bundled [`packs/model-db`](../packs/model-db/README.md) is the reference
+implementation — a JSON DB plus a tiny hook.
 
 `event` notifications (list `"event"` in hooks): `prompt`, `tool.end`, `idle`, `error`, with a `data` object.
 

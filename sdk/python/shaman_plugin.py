@@ -25,6 +25,7 @@ Hooks and what they may return:
     permission.ask  {permission, subject, title}          -> {"action": "allow" | "deny"} | None
     chat.system     {agent, system}                       -> {"system": "..."} | None
     chat.message    {session, text}                       -> {"text": "..."} | None
+    models.enrich   {}                                    -> [{provider, id, context?, output?, cost?, vision?, timeout?, ...}]
     event           {type, data}   (notification: prompt, tool.end, idle, error)
 
 Tools return a string, or a dict {"output", "is_error", "title"}.

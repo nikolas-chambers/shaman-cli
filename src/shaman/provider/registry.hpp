@@ -31,7 +31,9 @@ struct KeyInfo {
 // config apiKey > saved auth > environment.
 class Registry {
  public:
-  Registry(const Config& config, const auth::Store& auth);
+  // `model_enrichments` are plugin-supplied curated model entries, applied
+  // over the built-in catalog and under user config `provider` entries.
+  Registry(const Config& config, const auth::Store& auth, const Json& model_enrichments = Json::array());
 
   const std::vector<ProviderInfo>& providers() const { return providers_; }
   const ProviderInfo* find(const std::string& id) const;
@@ -49,6 +51,7 @@ class Registry {
 
  private:
   void apply_config(const Json& providers);
+  void apply_model_enrichments(const Json& enrichments);
   const Config& config_;
   const auth::Store& auth_;
   std::vector<ProviderInfo> providers_;

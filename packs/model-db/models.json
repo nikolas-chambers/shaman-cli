@@ -1,0 +1,22 @@
+[
+  {"provider": "anthropic", "id": "claude-opus-5-5", "timeout": 600},
+  {"provider": "anthropic", "id": "claude-sonnet-5", "timeout": 300},
+  {"provider": "anthropic", "id": "claude-haiku-4-5", "timeout": 120},
+  {"provider": "anthropic", "id": "claude-fable-5-1", "timeout": 600},
+  {"provider": "opencode", "id": "claude-opus-5-5", "timeout": 600},
+  {"provider": "opencode", "id": "claude-sonnet-5", "timeout": 300},
+  {"provider": "opencode", "id": "claude-haiku-4-5", "timeout": 120},
+  {"provider": "opencode", "id": "claude-fable-5-1", "timeout": 600},
+  {"provider": "opencode", "id": "deepseek-v4-pro", "timeout": 300},
+  {"provider": "opencode", "id": "qwen3.8-max", "timeout": 300},
+  {"provider": "opencode", "id": "kimi-k3", "timeout": 300},
+  {"provider": "opencode", "id": "glm-5.3", "timeout": 300},
+  {"provider": "openai", "id": "gpt-5.5", "timeout": 600},
+  {"provider": "openai", "id": "gpt-5.4-mini", "timeout": 180},
+  {"provider": "google", "id": "gemini-3.5-flash", "timeout": 180},
+  {"provider": "google", "id": "gemini-3.1-pro-preview", "timeout": 300},
+  {"provider": "google", "id": "gemini-2.5-flash", "timeout": 180},
+  {"provider": "xai", "id": "grok-4.7", "timeout": 300},
+  {"provider": "vertex", "id": "google/gemini-2.5-pro", "timeout": 300},
+  {"provider": "vertex", "id": "google/gemini-2.5-flash", "timeout": 180}
+]

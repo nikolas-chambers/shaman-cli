@@ -206,6 +206,8 @@ check "plugin bundle update noop" "not updateable"        "$shaman" plugin updat
 check "plugin bundle remove dry" "would remove"           "$shaman" plugin remove demo
 check "plugin bundle remove" "removed demo"               "$shaman" plugin remove demo --write
 check "context tree plugin"  "notes.txt"                  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/context-tree/context_tree.py"]}' "$shaman" run --yolo 'seq [{"tool":"read","input":{"filePath":"notes.txt"}},{"tool":"context_tree_status","input":{}}]'
+check "model db plugin"      "curated models"             env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_status {}'
+check "model db search"      "anthropic/claude-sonnet-5"  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_search {"query":"sonnet"}'
 check "lsp after write"      "LSP errors in bad.mock"     "$shaman" run --yolo 'call write {"filePath":"bad.mock","content":"ok\nERROR here\n"}'
 check "lsp tool hover"       "mock hover"                 "$shaman" run 'call lsp {"operation":"hover","filePath":"bad.mock","line":1,"column":1}'
 check "debug lsp"            "mock error"                 "$shaman" debug lsp bad.mock

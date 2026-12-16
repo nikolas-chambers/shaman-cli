@@ -25,6 +25,7 @@ shaman stays one native binary, and each pack is either
 | DBHub | `shaman mcp add dbhub --write` | Postgres/MySQL/SQLite/etc. via one MCP server | Set `DBHUB_DSN` in the environment and connect with a read-restricted database user |
 | Security guidance | See [security-guidance](https://github.com/nikolas-chambers/shaman-cli/blob/main/packs/security-guidance/semgrep_hook.py) | Opt-in Semgrep feedback after edits | Example hook only; install Semgrep yourself, enable per project |
 | Context-tree experiment | See [context-tree](context-tree/README.md) | Priority filing for long-context pruning/compaction | Plugin incubator; promote only after evals beat current prune/compact |
+| Model DB | Copy [model-db](model-db/README.md) to a plugins dir | Curated per-model settings (timeout/context/cost/...) via `models.enrich` | Data-only plugin; user config still wins; update by editing `models.json`, no release needed |
 
 ## Folder policy
 

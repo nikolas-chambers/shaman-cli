@@ -51,6 +51,9 @@ class Hooks {
   virtual void chat_system(const std::string& /*agent*/, std::string& /*system*/) {}
   virtual void chat_message(const std::string& /*session*/, std::string& /*text*/) {}
   virtual void event(const std::string& /*type*/, const Json& /*data*/) {}
+  // Curated model metadata: an array of {provider, id, ...ModelInfo fields}
+  // entries merged over the built-in catalog and under user config.
+  virtual Json models_enrich() { return Json::array(); }
 };
 
 // Out-of-process plugin.
@@ -65,6 +68,7 @@ class ProcessPlugin final : public Hooks, public std::enable_shared_from_this<Pr
   void chat_system(const std::string& agent, std::string& system) override;
   void chat_message(const std::string& session, std::string& text) override;
   void event(const std::string& type, const Json& data) override;
+  Json models_enrich() override;
 
   const std::vector<Json>& tools() const { return tools_; }
   Result<Json> call(const std::string& method, const Json& params, std::chrono::milliseconds timeout);
@@ -98,6 +102,8 @@ class Host {
   void chat_system(const std::string& agent, std::string& system);
   void chat_message(const std::string& session, std::string& text);
   void event(const std::string& type, const Json& data);
+  // Concatenated models.enrich results from every plugin that offers the hook.
+  Json model_enrichments();
 
   const std::vector<std::shared_ptr<Hooks>>& plugins() const { return hooks_; }
   bool empty() const { return hooks_.empty(); }

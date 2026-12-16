@@ -23,12 +23,14 @@ jobs:
       # the desktop app, since libwebkit2gtk-4.1-dev is installed) and
       # writes releases/shaman-<version>-linux-x64.zip.
       - name: Build and package
-        run: bash scripts/package.sh
+        run: |
+          rm -rf releases
+          bash scripts/package.sh
 
       - name: Stage
         run: |
           mkdir -p stage
-          cp releases/*.zip stage/
+          cp releases/shaman-*-linux-x64.zip stage/
           cp build-release/shaman stage/shaman-linux-x64
           ls -l stage/
 
@@ -50,14 +52,16 @@ jobs:
       # Native arm64 runner: package.sh names its zip
       # shaman-<version>-linux-arm64.zip (CLI only, no webkit dev here).
       - name: Build and package
-        run: bash scripts/package.sh
+        run: |
+          rm -rf releases
+          bash scripts/package.sh
 
       # Bare binaries, as in the v0.1.0 release. The Termux asset was the
       # same arm64 binary under a second name; keep that.
       - name: Stage
         run: |
           mkdir -p stage
-          cp releases/*.zip stage/
+          cp releases/shaman-*-linux-arm64.zip stage/
           cp build-release/shaman stage/shaman-linux-arm64
           cp build-release/shaman stage/shaman-android-termux-aarch64
           ls -l stage/

@@ -1,6 +1,7 @@
 #include "shaman/tool/builtin/patch.hpp"
 
 #include <format>
+#include <set>
 
 #include "shaman/core/strings.hpp"
 #include "shaman/diff/diff.hpp"
@@ -132,9 +133,11 @@ class ApplyPatch final : public Tool {
     struct Planned { fs::path path, dest; std::optional<std::string> content; };
     std::vector<Planned> plan;
     std::vector<std::string> summary;
+    std::set<fs::path> touched;  // each file once: later ops would start from the original and undo earlier ones
     for (auto& op : *ops) {
       auto p = ctx.path(op.path);
       if (!p) return error(p.error().message);
+      if (!touched.insert(*p).second) return error(op.path + " appears twice in the patch; merge its changes into one section");
       std::error_code ec;
       if (op.kind == FileOp::add) {
         if (fs::exists(*p, ec)) return error("cannot add " + op.path + ": file exists");
@@ -150,12 +153,17 @@ class ApplyPatch final : public Tool {
       }
       auto content = read_all(*p);
       if (!content) return error("file not found: " + op.path);
-      auto updated = apply_hunks(*content, op.hunks);
+      // CRLF files: hunks arrive with \n, so patch in LF and convert back.
+      bool crlf = str::count(*content, "\r\n") > 0 && str::count(*content, "\r\n") == str::count(*content, "\n");
+      auto updated = apply_hunks(crlf ? str::replace_all(*content, "\r\n", "\n") : *content, op.hunks);
       if (!updated) return error(op.path + ": " + updated.error().message);
+      if (crlf) *updated = str::replace_all(*updated, "\n", "\r\n");
       fs::path dest = *p;
       if (!op.move_to.empty()) {
         auto d = ctx.path(op.move_to);
         if (!d) return error(d.error().message);
+        if (*d != *p && fs::exists(*d, ec)) return error("cannot move to " + op.move_to + ": file exists");
+        if (!touched.insert(*d).second && *d != *p) return error(op.move_to + " appears twice in the patch");
         dest = *d;
       }
       plan.push_back({*p, dest, *updated});

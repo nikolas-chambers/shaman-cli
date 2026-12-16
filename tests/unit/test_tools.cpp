@@ -4,6 +4,7 @@
 #include "shaman/permission/permission.hpp"
 #include "shaman/tool/builtin/edit.hpp"
 #include "shaman/tool/tool.hpp"
+#include "shaman/tool/builtin/common.hpp"
 #include "test.hpp"
 
 using namespace shaman;
@@ -90,6 +91,20 @@ TEST(builtin_tools_roundtrip) {
   auto stale = reg.find("write")->run({{"filePath", "src/a.cpp"}, {"content", "clobbered\n"}}, ctx);
   CHECK(stale.is_error && stale.text.find("changed since") != std::string::npos);
   ctx.seen = nullptr;
+
+  // apply_patch: never clobbers a move target, rejects a file twice, keeps CRLF
+  std::ofstream(root / "b.txt") << "keep me\n";
+  std::ofstream(root / "w.txt", std::ios::binary) << "one\r\ntwo\r\n";
+  CHECK(!reg.find("read")->run({{"filePath", "w.txt"}}, ctx).is_error);
+  auto patch = [&](const std::string& body) { return reg.find("apply_patch")->run({{"patchText", "*** Begin Patch\n" + body + "*** End Patch\n"}}, ctx); };
+  auto mv = patch("*** Update File: src/a.cpp\n*** Move to: b.txt\n@@\n-int main() {\n+int main(void) {\n");
+  CHECK(mv.is_error && mv.text.find("file exists") != std::string::npos);
+  CHECK(tool::detail::read_all(root / "b.txt").value_or("") == "keep me\n");
+  auto twice = patch("*** Update File: w.txt\n@@\n-one\n+uno\n*** Update File: w.txt\n@@\n-two\n+dos\n");
+  CHECK(twice.is_error && twice.text.find("twice") != std::string::npos);
+  CHECK(!patch("*** Update File: w.txt\n@@\n-two\n+dos\n").is_error);
+  CHECK(tool::detail::read_all(root / "w.txt").value_or("") == "one\r\ndos\r\n");
+
   auto g = reg.find("grep")->run({{"pattern", "return 1"}}, ctx);
   CHECK(g.text.find("src/a.cpp:2") != std::string::npos);
   auto gl = reg.find("glob")->run({{"pattern", "**/*.cpp"}}, ctx);

@@ -172,7 +172,8 @@ int main(int argc, char** argv) {
   bool interactive = cmd.empty() || !known.contains(cmd);
   bool runtime = (interactive || cmd == "run" || cmd == "serve" || cmd == "web" || cmd == "pr" || cmd == "github" ||
                   cmd == "plugins" || (cmd == "mcp" && pos.size() > 1 && pos[1] == "serve")) && !args.has("no-mcp");
-  auto app = App::create(cwd, runtime);
+  bool plugins_only = (cmd == "models" || cmd == "debug") && !args.has("no-mcp");  // reflect plugin model enrichments, no MCP
+  auto app = App::create(cwd, runtime, plugins_only);
   if (!app) return std::cerr << "error: " << app.error().message << "\n", 1;
   auto& a = **app;
 

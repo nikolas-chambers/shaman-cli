@@ -208,6 +208,8 @@ check "plugin bundle remove" "removed demo"               "$shaman" plugin remov
 check "context tree plugin"  "notes.txt"                  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/context-tree/context_tree.py"]}' "$shaman" run --yolo 'seq [{"tool":"read","input":{"filePath":"notes.txt"}},{"tool":"context_tree_status","input":{}}]'
 check "model db plugin"      "curated models"             env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_status {}'
 check "model db search"      "anthropic/claude-sonnet-5"  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_search {"query":"sonnet"}'
+check "plugin enrichment adds model" "anthropic/claude-enriched-1" env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
+check "plugin enrichment sets cost" '$3.25/$10'            env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
 check "lsp after write"      "LSP errors in bad.mock"     "$shaman" run --yolo 'call write {"filePath":"bad.mock","content":"ok\nERROR here\n"}'
 check "lsp tool hover"       "mock hover"                 "$shaman" run 'call lsp {"operation":"hover","filePath":"bad.mock","line":1,"column":1}'
 check "debug lsp"            "mock error"                 "$shaman" debug lsp bad.mock

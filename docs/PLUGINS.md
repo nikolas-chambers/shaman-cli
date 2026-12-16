@@ -55,7 +55,8 @@ config `provider.<id>.models.<model>` accepts). Core merges the returned array
 over its built-in catalog and **under** user config, so config always wins.
 Unknown models on a known provider are added; an unknown provider is created
 only when the entry carries `baseURL`. Enrichments apply in runtime sessions
-(`run`, TUI, `serve`, ACP); inspection commands don't start plugins. The
+(`run`, TUI, `serve`, ACP) and in `models`/`debug` inspection (which loads
+plugins only, without connecting MCP servers; `--no-mcp` skips that too). The
 bundled [`packs/model-db`](../packs/model-db/README.md) is the reference
 implementation — a JSON DB plus a tiny hook.
 

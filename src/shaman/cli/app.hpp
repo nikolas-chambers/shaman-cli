@@ -36,7 +36,9 @@ struct App {
   std::unique_ptr<usage::Tracker> usage;
 
   // `with_runtime` starts MCP servers and plugins (skip for inspection commands).
-  static Result<std::unique_ptr<App>> create(const std::filesystem::path& cwd, bool with_runtime);
+  // `with_plugins` starts only plugins (for model inspection, so plugin model
+  // enrichments are reflected without connecting any MCP servers).
+  static Result<std::unique_ptr<App>> create(const std::filesystem::path& cwd, bool with_runtime, bool with_plugins = false);
   // Custom commands plus MCP prompts ("<server>:<prompt>").
   std::vector<command::Command> commands() const;
   session::Services services(permission::Asker asker, std::atomic<bool>* cancel, bool allow_all,

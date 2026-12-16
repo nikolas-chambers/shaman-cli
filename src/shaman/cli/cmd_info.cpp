@@ -50,7 +50,7 @@ int cmd_models(App& app, const Args& args) {
       std::cerr << (r ? std::format("{}: {} models\n", p.id, r->size()) : p.id + ": " + r.error().message + "\n");
     }
     std::error_code ec;
-    auto fresh = App::create(std::filesystem::current_path(ec), false);
+    auto fresh = App::create(std::filesystem::current_path(ec), false, true);
     if (fresh) print_models(**fresh, args.has("all"));
     return 0;
   }

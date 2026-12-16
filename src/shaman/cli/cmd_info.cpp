@@ -527,11 +527,12 @@ int cmd_mcp(App& app, const Args& args) {
     bool found = root.contains("mcp") && root["mcp"].is_object() && root["mcp"].contains(name);
     if (root.contains("memoryProviders")) {
       auto& mp = root["memoryProviders"];
-      if (mp.is_array())
+      if (mp.is_array()) {
         for (auto& e : mp)
           if (e.is_object() && e.value("server", "") == name) found = true;
-      else if (mp.is_object() && mp.value("server", "") == name)
+      } else if (mp.is_object() && mp.value("server", "") == name) {
         found = true;
+      }
     }
     if (!found) return std::cerr << "no MCP server or memory provider named " << name << " in " << target.string() << "\n", 1;
     if (!args.has("write")) {

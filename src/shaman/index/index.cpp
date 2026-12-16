@@ -221,7 +221,8 @@ void Index::load() {
   if (!in) return;
   try {
     auto j = Json::parse(in);
-    for (auto& [file, e] : j.value("files", Json::object()).items()) {
+    auto files = j.value("files", Json::object());  // keep alive: items() only references it
+    for (auto& [file, e] : files.items()) {
       FileEntry fe{e.value("mtime", int64_t(0)), {}};
       for (auto& s : e.value("symbols", Json::array()))
         fe.symbols.push_back({s.value("n", ""), s.value("k", ""), file, s.value("l", 0)});

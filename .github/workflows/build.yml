@@ -11,57 +11,64 @@ on:
 jobs:
   build-linux:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write  # create the release and upload assets on v* tags
-
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
-          sudo dpkg --add-architecture arm64
-          printf 'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main restricted universe multiverse\ndeb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-backports main restricted universe multiverse\n' | sudo tee /etc/apt/sources.list.d/arm64-ports.list
-          sudo apt-get update || true  # runner's amd64-only sources 404 for arm64; ports indices above are what matters
-          sudo apt-get install -y cmake ninja-build zip libcurl4-openssl-dev libssl-dev nlohmann-json3-dev libwebkit2gtk-4.1-dev g++-aarch64-linux-gnu libcurl4-openssl-dev:arm64 libssl-dev:arm64
-
-      # Cross-build linux-arm64 first: scripts/package.sh bundles
-      # build-arm64/shaman into the arm64 zip when it exists.
-      - name: Cross-build linux-arm64
-        run: |
-          cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux-gnu.cmake -DCMAKE_BUILD_TYPE=Release -DSHAMAN_BUILD_TESTS=OFF -DSHAMAN_STATIC=ON -DSHAMAN_BUILD_DESKTOP=OFF
-          cmake --build build-arm64
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build zip libcurl4-openssl-dev libssl-dev nlohmann-json3-dev libwebkit2gtk-4.1-dev
 
       # scripts/package.sh builds Release+static into build-release/ (with
       # the desktop app, since libwebkit2gtk-4.1-dev is installed) and
-      # writes releases/shaman-<version>-linux-x64.zip plus the arm64 zip.
+      # writes releases/shaman-<version>-linux-x64.zip.
+      - name: Build and package
+        run: bash scripts/package.sh
+
+      - name: Stage
+        run: |
+          mkdir -p stage
+          cp releases/*.zip stage/
+          cp build-release/shaman stage/shaman-linux-x64
+          ls -l stage/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shaman-linux-x64
+          path: stage/*
+
+  build-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build zip libcurl4-openssl-dev libssl-dev nlohmann-json3-dev
+
+      # Native arm64 runner: package.sh names its zip
+      # shaman-<version>-linux-arm64.zip (CLI only, no webkit dev here).
       - name: Build and package
         run: bash scripts/package.sh
 
       # Bare binaries, as in the v0.1.0 release. The Termux asset was the
       # same arm64 binary under a second name; keep that.
-      - name: Stage bare binaries
+      - name: Stage
         run: |
-          cp build-release/shaman releases/shaman-linux-x64
-          cp build-arm64/shaman releases/shaman-linux-arm64
-          cp build-arm64/shaman releases/shaman-android-termux-aarch64
-          ls -l releases/
+          mkdir -p stage
+          cp releases/*.zip stage/
+          cp build-release/shaman stage/shaman-linux-arm64
+          cp build-release/shaman stage/shaman-android-termux-aarch64
+          ls -l stage/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: shaman-linux
-          path: releases/*
-
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: releases/*
+          name: shaman-linux-arm64
+          path: stage/*
 
   build-windows:
     runs-on: windows-2022
-    permissions:
-      contents: write  # create the release and upload assets on v* tags
-
     steps:
       - uses: actions/checkout@v4
 
@@ -82,21 +89,33 @@ jobs:
         run: |
           $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(shaman-cli VERSION ([0-9.]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
           $name = "shaman-$version-windows-x64"
-          New-Item -ItemType Directory -Force "releases/$name" | Out-Null
-          Copy-Item "build-win/Release/shaman.exe" "releases/$name/"
-          Copy-Item shaman.ini.example, README.md, LICENSE "releases/$name/"
-          Compress-Archive -Path "releases/$name" -DestinationPath "$env:RUNNER_TEMP/$name.zip" -Force
-          Move-Item "$env:RUNNER_TEMP/$name.zip" "releases/$name.zip"
-          Copy-Item "build-win/Release/shaman.exe" "releases/shaman-windows-x64.exe"
-          Get-ChildItem releases | Select-Object Name, Length
+          New-Item -ItemType Directory -Force "stage/$name" | Out-Null
+          Copy-Item "build-win/Release/shaman.exe" "stage/$name/"
+          Copy-Item shaman.ini.example, README.md, LICENSE "stage/$name/"
+          tar -C stage -a -cf "$env:RUNNER_TEMP/$name.zip" $name
+          Move-Item -Force "$env:RUNNER_TEMP/$name.zip" "stage/$name.zip"
+          Remove-Item -Recurse -Force "stage/$name"
+          Copy-Item "build-win/Release/shaman.exe" "stage/shaman-windows-x64.exe"
+          Get-ChildItem stage | Select-Object Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
           name: shaman-windows-x64
-          path: releases/*
+          path: stage/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, build-linux-arm64, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # create the release and upload assets on v* tags
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: stage
+          merge-multiple: true
 
       - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: releases/*
+          files: stage/*

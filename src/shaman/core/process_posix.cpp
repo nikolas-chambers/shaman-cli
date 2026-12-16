@@ -104,7 +104,14 @@ Result<Output> run(const std::vector<std::string>& argv, const Options& opts) {
       open_flag = false;
     }
   };
+  // The command is done when its own process exits. A background job it started (`server &`) may still hold
+  // the pipe open; read briefly for trailing output, then return instead of waiting for the timeout.
+  int status = 0;
+  bool reaped = false;
+  std::optional<steady_clock::time_point> exited_at;
   while (out_open || err_open) {
+    if (!reaped && waitpid(pid, &status, WNOHANG) == pid) reaped = true, exited_at = steady_clock::now();
+    if (exited_at && steady_clock::now() - *exited_at > milliseconds(300)) break;
     if (opts.cancel && opts.cancel->load()) {
       out.cancelled = true;
       break;
@@ -126,8 +133,7 @@ Result<Output> run(const std::vector<std::string>& argv, const Options& opts) {
     usleep(200'000);
     kill(-pid, SIGKILL);
   }
-  int status = 0;
-  waitpid(pid, &status, 0);
+  if (!reaped) waitpid(pid, &status, 0);
   if (WIFEXITED(status)) out.exit_code = WEXITSTATUS(status);
   else if (WIFSIGNALED(status)) out.exit_code = 128 + WTERMSIG(status);
   if (!input_path.empty()) unlink(input_path.c_str());
@@ -257,8 +263,17 @@ void Child::kill() {
   if (in_ >= 0) close(in_);
   if (out_ >= 0) close(out_);
   if (pid_ > 0) {
+    // Ask politely, but never hang shutdown on a language/MCP server that ignores SIGTERM.
     ::kill(-pid_, SIGTERM);
-    waitpid(pid_, nullptr, 0);
+    bool gone = false;
+    for (int i = 0; i < 40 && !gone; ++i) {
+      gone = waitpid(pid_, nullptr, WNOHANG) == pid_;
+      if (!gone) usleep(50'000);
+    }
+    if (!gone) {
+      ::kill(-pid_, SIGKILL);
+      waitpid(pid_, nullptr, 0);
+    }
   }
   pid_ = in_ = out_ = -1;
 }

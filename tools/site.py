@@ -331,6 +331,17 @@ def main():
         target = out / href
         target.parent.mkdir(parents=True, exist_ok=True)
         body = convert(path.read_text(encoding="utf-8"))
+        # Links to repo files outside the site tree (../sdk/..., ../examples/...): send them to GitHub.
+        import posixpath
+        base_dir = rel.rsplit("/", 1)[0] if "/" in rel else ""
+
+        def to_github(m):
+            raw = m.group(1)
+            frag = "#" + raw.split("#", 1)[1] if "#" in raw else ""
+            target = posixpath.normpath(posixpath.join(base_dir, raw.split("#", 1)[0]))
+            return 'href="https://github.com/nikolas-chambers/shaman-cli/blob/main/%s%s"' % (target, frag)
+
+        body = re.sub(r'href="(\.\./[^"]+)"', to_github, body)
         depth = href.count("/")
         if depth:  # prefix in-content links so packs/*.html resolves them from the site root
             pfx = "../" * depth

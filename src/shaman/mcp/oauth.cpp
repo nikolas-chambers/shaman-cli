@@ -42,8 +42,9 @@ void save_store(const Json& j) {
   fs::create_directories(store_path().parent_path(), ec);
   auto tmp = store_path();
   tmp += ".tmp";
-  std::ofstream(tmp, std::ios::trunc) << j.dump(2);
+  std::ofstream(tmp, std::ios::trunc).close();  // owner-only before the tokens are written
   fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
+  std::ofstream(tmp, std::ios::trunc) << j.dump(2);
   fs::rename(tmp, store_path(), ec);
 }
 
@@ -227,7 +228,7 @@ Result<void> login(const std::string& name, const McpServerConfig& cfg) {
       continue;
     }
     if (auto err = req->param("error"); !err.empty()) {
-      c->respond(400, "text/html", "<h3>Authorisation failed: " + err + "</h3>");
+      c->respond(400, "text/plain; charset=utf-8", "Authorisation failed: " + err);  // plain text: err comes from the URL
       return fail("authorisation failed: " + err);
     }
     code = req->param("code");

@@ -94,11 +94,13 @@ Result<void> Store::save() const {
   auto tmp = file_;
   tmp += ".tmp";
   {
+    // Owner-only before any secret is written, so the keys are never briefly world-readable.
+    std::ofstream(tmp, std::ios::trunc).close();
+    fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
     std::ofstream out(tmp, std::ios::trunc);
     out << data_.dump(2);
     if (!out) return fail("cannot write " + tmp.string());
   }
-  fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
   fs::rename(tmp, file_, ec);
   if (ec) return fail("cannot save " + file_.string() + ": " + ec.message());
   return {};

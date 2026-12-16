@@ -177,6 +177,15 @@ std::unique_ptr<Connection> Listener::accept(int timeout_ms) {
   int c = int(::accept(fd_, nullptr, nullptr));
   if (c < 0) return nullptr;
   no_inherit(c);
+  // An idle client must not hold a server thread forever (recv), and a stalled one must not block
+  // the event bus that writes to every subscriber (send): both fail after a timeout instead.
+#ifdef _WIN32
+  DWORD rcv = 60'000, snd = 15'000;
+#else
+  timeval rcv{60, 0}, snd{15, 0};
+#endif
+  setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&rcv), sizeof rcv);
+  setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&snd), sizeof snd);
   return std::make_unique<Connection>(c);
 }
 

@@ -7,8 +7,9 @@ scan it with a phone on the same Wi-Fi to open the full web UI there. `--pair=ap
 for the Shaman Android app instead. Anyone with the link can use shaman on that machine, so keep it private and stop
 the server when you are done.
 With `--token`, API calls need `Authorization: Bearer T`. For non-loopback hosts shaman generates a run token
-when none is given (pass `--no-token` only for trusted/private networks); loopback hosts are also validated
-against DNS-rebinding style `Host` headers. `shaman web` does the same on a free port and opens a
+when none is given (pass `--no-token` only for trusted/private networks). Without a token, only loopback `Host`
+headers are served, which blocks DNS rebinding. Traffic is plain HTTP: on untrusted networks, reach the server over
+a VPN such as Tailscale or an SSH tunnel. `shaman web` does the same on a free port and opens a
 browser; `shaman-desktop` embeds it in a native window.
 
 | Method | Path | |
@@ -17,7 +18,7 @@ browser; `shaman-desktop` embeds it in a native window.
 | GET | `/info` | `{"version", "project", "default_model"}` |
 | GET | `/models`, `/agents`, `/commands`, `/config` | models include `context`, `free`, `vision`; `/config` is secret-redacted |
 | GET / POST | `/session` | list / create (`{"agent"?, "model"?}`) |
-| GET / DELETE | `/session/:id` | |
+| GET / DELETE | `/session/:id` | delete returns `409` while a turn runs |
 | GET | `/session/:id/message` | full message log |
 | POST | `/session/:id/message` | `{"text", "model"?, "agent"?, "files"?, "goal"?, "mode"?, "effort"?}` → SSE stream; `{"command", "arguments"}` runs a custom command or MCP prompt. `mode`: default, acceptEdits, yolo; `effort`: low, medium, high, off, or "" for the model's default |
 | POST | `/session/:id/abort`, `/undo`, `/compact` | |
@@ -31,7 +32,8 @@ browser; `shaman-desktop` embeds it in a native window.
 | POST | `/question/:id` | `{"answer": "..."}` (empty = skip) |
 | GET | `/event` | SSE stream of every session's events |
 
-Stream events (each `data:` is JSON with a `session` field): `text`, `reasoning`, `tool_start`, `tool_end` (with a
+Streams send a `: ping` comment every 15 s while a turn runs. Idle connections close after 60 s, and
+at most 256 connections are served at once (the rest get `503`). Stream events (each `data:` is JSON with a `session` field): `text`, `reasoning`, `tool_start`, `tool_end` (with a
 unified `diff` for file edits), `step`,
 `notice`, `permission` (answer via `/permission/:id`), `question` (`{id, question, options, multiple}`, answer via
 `/question/:id`), `done` (with the session's `agent` and `mode`, which plan approval can change), `error`.

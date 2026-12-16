@@ -104,8 +104,16 @@ class StreamEvents final : public session::Events {
   StreamEvents(net::Connection& c, Bus& bus, std::string sid) : c_(c), bus_(bus), sid_(std::move(sid)) {}
   void emit(const std::string& type, Json data) {
     data["session"] = sid_;
-    if (open_) open_ = c_.sse(type, data.dump());
+    {
+      std::lock_guard lock(write_mu_);
+      if (open_) open_ = c_.sse(type, data.dump());
+    }
     bus_.publish(type, data);
+  }
+  // SSE comment line; keeps phones and proxies from timing out while a tool runs quietly.
+  void ping() {
+    std::lock_guard lock(write_mu_);
+    if (open_) open_ = c_.write(": ping\n\n");
   }
   void text(std::string_view t) override { emit("text", {{"text", t}}); }
   void reasoning(std::string_view t) override { emit("reasoning", {{"text", t}}); }
@@ -124,6 +132,7 @@ class StreamEvents final : public session::Events {
   net::Connection& c_;
   Bus& bus_;
   std::string sid_;
+  std::mutex write_mu_;
   bool open_ = true;
 };
 
@@ -145,7 +154,15 @@ class Server {
     while (true) {
       auto conn = (*l)->accept();
       if (!conn) continue;
-      std::thread([this, c = std::shared_ptr<net::Connection>(std::move(conn))] { handle(*c); }).detach();
+      if (active_ >= kMaxConnections) {  // a flood must not exhaust threads; well-behaved clients retry
+        conn->json(503, R"({"error":"server busy"})");
+        continue;
+      }
+      ++active_;
+      std::thread([this, c = std::shared_ptr<net::Connection>(std::move(conn))] {
+        handle(*c);
+        --active_;
+      }).detach();
     }
   }
 
@@ -201,7 +218,9 @@ class Server {
     auto req = c.read_request();
     if (!req) return;
     log::debug(log::Cat::http, "server {} {}", req->method, req->path);
-    if (!loopback_host_header(req->header("host"))) {
+    // Without a token, only loopback Host headers are served (blocks DNS rebinding). With a token the
+    // bearer check below protects the API, so LAN addresses (--pair, --host 0.0.0.0) must get through.
+    if (opts_.token.empty() && !loopback_host_header(req->header("host"))) {
       c.json(403, R"({"error":"forbidden host"})");
       return;
     }
@@ -332,6 +351,15 @@ class Server {
       if (!info) return void(c.json(404, Json{{"error", info.error().message}}.dump()));
       if (action.empty() && M == "GET") return void(c.json(200, session::to_json(*info).dump()));
       if (action.empty() && M == "DELETE") {
+        {
+          std::lock_guard lock(mu_);  // drop its runner too; never delete a session mid-turn
+          if (auto it = sessions_.find(id); it != sessions_.end()) {
+            std::unique_lock busy(it->second->busy, std::try_to_lock);
+            if (!busy) return void(c.json(409, R"({"error":"session is busy"})"));
+            busy.unlock();
+            sessions_.erase(it);
+          }
+        }
         std::error_code ec;
         std::filesystem::remove_all(app_.store->dir() / id, ec);
         return void(c.json(200, R"({"ok":true})"));
@@ -413,9 +441,22 @@ class Server {
     l.cancel = false;
     c.start_sse();
     StreamEvents ev(c, bus_, info.id);
+    std::mutex ping_mu;
+    std::condition_variable ping_cv;
+    bool finished = false;
+    std::thread pinger([&] {
+      std::unique_lock lock(ping_mu);
+      while (!ping_cv.wait_for(lock, 15s, [&] { return finished; })) ev.ping();
+    });
     current_stream_ = &ev;
     auto r = l.runner->prompt(info, text, ev, po);
     current_stream_ = nullptr;
+    {
+      std::lock_guard lock(ping_mu);
+      finished = true;
+    }
+    ping_cv.notify_one();
+    pinger.join();
     if (r) ev.emit("done", {{"text", *r}, {"agent", info.agent}, {"mode", permission::to_string(l.runner->mode())}, {"cost", info.cost}, {"input_tokens", info.usage.input}, {"output_tokens", info.usage.output}});
     else ev.emit("error", {{"message", r.error().message}});
   }
@@ -427,6 +468,8 @@ class Server {
   Pending pending_;
   Bus bus_;
   std::string update_;  // newer release tag, if any (guarded by mu_)
+  static constexpr int kMaxConnections = 256;
+  std::atomic<int> active_{0};
   // The runner asks for permission on the request's own thread, so the
   // question can go straight to that request's stream.
   static thread_local StreamEvents* current_stream_;

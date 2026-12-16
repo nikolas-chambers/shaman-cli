@@ -18,7 +18,7 @@ browser; `shaman-desktop` embeds it in a native window.
 | GET | `/info` | `{"version", "project", "default_model"}` |
 | GET | `/models`, `/agents`, `/commands`, `/config` | models include `context`, `free`, `vision`; `/config` is secret-redacted |
 | GET / POST | `/session` | list / create (`{"agent"?, "model"?}`) |
-| GET / DELETE | `/session/:id` | delete returns `409` while a turn runs |
+| GET / DELETE | `/session/:id` | GET includes `busy` (a turn is running); delete returns `409` while busy |
 | GET | `/session/:id/message` | full message log |
 | POST | `/session/:id/message` | `{"text", "model"?, "agent"?, "files"?, "goal"?, "mode"?, "effort"?}` → SSE stream; `{"command", "arguments"}` runs a custom command or MCP prompt. `mode`: default, acceptEdits, yolo; `effort`: low, medium, high, off, or "" for the model's default |
 | POST | `/session/:id/abort`, `/undo`, `/compact` | |
@@ -32,7 +32,8 @@ browser; `shaman-desktop` embeds it in a native window.
 | POST | `/question/:id` | `{"answer": "..."}` (empty = skip) |
 | GET | `/event` | SSE stream of every session's events |
 
-Streams send a `: ping` comment every 15 s while a turn runs. Idle connections close after 60 s, and
+A turn keeps running if its client disconnects: to resume, subscribe to `/event`, then check `busy` on
+`/session/:id` (if false, the turn ended; reload `/session/:id/message`). Streams send a `: ping` comment every 15 s while a turn runs. Idle connections close after 60 s, and
 at most 256 connections are served at once (the rest get `503`). Stream events (each `data:` is JSON with a `session` field): `text`, `reasoning`, `tool_start`, `tool_end` (with a
 unified `diff` for file edits), `step`,
 `notice`, `permission` (answer via `/permission/:id`), `question` (`{id, question, options, multiple}`, answer via

@@ -325,6 +325,7 @@ pids+=($!)
 for _ in $(seq 50); do grep -q "listening on" "$tmp/serve.out" 2>/dev/null && break; sleep 0.1; done
 srv="$(awk '/listening on/ {print $5}' "$tmp/serve.out")"
 check "server health"        '"version"'                  curl -s --noproxy '*' "$srv/health"
+check "session reports busy"  '"busy":false'              bash -c "id=\$(curl -s --noproxy '*' -X POST '$srv/session' -d '{}' | python3 -c 'import sys,json;print(json.load(sys.stdin)[\"id\"])'); curl -s --noproxy '*' '$srv/session/'\$id"
 check "server rejects foreign host" "403"                  bash -c "curl -s --noproxy '*' -H 'Host: evil.example' -o /dev/null -w '%{http_code}' '$srv/health'"
 check "server web ui"        "<title>shaman</title>"      curl -s --noproxy '*' "$srv/"
 "$shaman" serve --port 0 --token e2e >"$tmp/serve-tok.out" 2>&1 &

@@ -181,6 +181,14 @@ class Server {
     return *l;
   }
 
+  bool busy(const std::string& id) {
+    std::lock_guard lock(mu_);
+    auto it = sessions_.find(id);
+    if (it == sessions_.end()) return false;
+    std::unique_lock b(it->second->busy, std::try_to_lock);
+    return !b.owns_lock();
+  }
+
   permission::Reply ask(const std::string& session, const permission::Request& r) {
     auto id = make_id("per");
     {
@@ -349,7 +357,11 @@ class Server {
       std::string id = m[1], action = m[2];
       auto info = app_.store->get(id);
       if (!info) return void(c.json(404, Json{{"error", info.error().message}}.dump()));
-      if (action.empty() && M == "GET") return void(c.json(200, session::to_json(*info).dump()));
+      if (action.empty() && M == "GET") {
+        auto j = session::to_json(*info);
+        j["busy"] = busy(id);  // a client that lost its stream checks this, then resumes on /event or reloads
+        return void(c.json(200, j.dump()));
+      }
       if (action.empty() && M == "DELETE") {
         {
           std::lock_guard lock(mu_);  // drop its runner too; never delete a session mid-turn

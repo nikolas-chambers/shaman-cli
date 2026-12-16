@@ -184,6 +184,27 @@ check "plugin blocks"        "blocked by plugin"          "$shaman" run --yolo '
 check "plugin tool asks"     "permission denied"          "$shaman" run 'call guard_status {}'
 check "plugin tool"          "Blocks force-push"          "$shaman" run --yolo 'call guard_status {}'
 check "plugin listed"        "guard"                      "$shaman" plugins
+mkdir -p .shaman/plugins/demo
+cat > .shaman/plugins/demo/demo.py <<PYEOF
+#!/usr/bin/env python3
+import sys
+sys.path.insert(0, "$repo/sdk/python")
+from shaman_plugin import Plugin
+p = Plugin("demo")
+@p.tool("status", "Demo bundle status")
+def status(_input, _ctx):
+    return "demo: ok"
+p.run()
+PYEOF
+cat > .shaman/plugins/demo/plugin.json <<'JSON'
+{"name":"demo","version":"1.2.3","main":"demo.py"}
+JSON
+chmod +x .shaman/plugins/demo/demo.py
+check "plugin bundle listed" "demo 1.2.3"                 "$shaman" plugins
+check "plugin bundle tool namespaced" "demo: ok"          "$shaman" run --yolo 'call demo_status {}'
+check "plugin bundle update noop" "not updateable"        "$shaman" plugin update demo
+check "plugin bundle remove dry" "would remove"           "$shaman" plugin remove demo
+check "plugin bundle remove" "removed demo"               "$shaman" plugin remove demo --write
 check "context tree plugin"  "notes.txt"                  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/context-tree/context_tree.py"]}' "$shaman" run --yolo 'seq [{"tool":"read","input":{"filePath":"notes.txt"}},{"tool":"context_tree_status","input":{}}]'
 check "lsp after write"      "LSP errors in bad.mock"     "$shaman" run --yolo 'call write {"filePath":"bad.mock","content":"ok\nERROR here\n"}'
 check "lsp tool hover"       "mock hover"                 "$shaman" run 'call lsp {"operation":"hover","filePath":"bad.mock","line":1,"column":1}'

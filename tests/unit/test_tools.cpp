@@ -24,6 +24,16 @@ TEST(edit_whitespace_tolerant) {
   auto r = tool::apply_edit("int f() {\n    return 1;\n}\n", "int f() {\n  return 1;\n}", "int f() {\n  return 2;\n}", false);
   CHECK(r.has_value());
   CHECK(r && r->find("return 2;") != std::string::npos);
+  CHECK(r && *r == "int f() {\n    return 2;\n}\n");  // the file's indentation, not the model's
+}
+
+TEST(edit_keeps_crlf) {
+  auto r = tool::apply_edit("a\r\nb\r\nc\r\n", "b\nc", "B\nC", false);  // model sends \n
+  CHECK(r && *r == "a\r\nB\r\nC\r\n");
+  auto one = tool::apply_edit("a\r\nb\r\n", "b", "x\ny", false);
+  CHECK(one && *one == "a\r\nx\r\ny\r\n");
+  auto mixed = tool::apply_edit("a\r\nb\nc\n", "c", "d", false);  // mixed endings: left as they are
+  CHECK(mixed && *mixed == "a\r\nb\nd\n");
 }
 
 TEST(edit_missing) { CHECK(!tool::apply_edit("abc", "zzz", "y", false)); }
@@ -70,6 +80,16 @@ TEST(builtin_tools_roundtrip) {
   CHECK(!r.is_error && r.text.find("return 0;") != std::string::npos);
   auto e = reg.find("edit")->run({{"filePath", "src/a.cpp"}, {"oldString", "return 0;"}, {"newString", "return 1;"}}, ctx);
   CHECK(!e.is_error);
+  // write after our own edit is fine; after someone else changes the file it is refused
+  std::map<fs::path, fs::file_time_type> seen;
+  ctx.seen = &seen;
+  CHECK(!reg.find("read")->run({{"filePath", "src/a.cpp"}}, ctx).is_error);
+  CHECK(!reg.find("edit")->run({{"filePath", "src/a.cpp"}, {"oldString", "return 1;"}, {"newString", "return 2;"}}, ctx).is_error);
+  CHECK(!reg.find("write")->run({{"filePath", "src/a.cpp"}, {"content", "int main() {\n  return 1;\n}\n"}}, ctx).is_error);
+  fs::last_write_time(root / "src" / "a.cpp", fs::last_write_time(root / "src" / "a.cpp") + std::chrono::seconds(5));
+  auto stale = reg.find("write")->run({{"filePath", "src/a.cpp"}, {"content", "clobbered\n"}}, ctx);
+  CHECK(stale.is_error && stale.text.find("changed since") != std::string::npos);
+  ctx.seen = nullptr;
   auto g = reg.find("grep")->run({{"pattern", "return 1"}}, ctx);
   CHECK(g.text.find("src/a.cpp:2") != std::string::npos);
   auto gl = reg.find("glob")->run({{"pattern", "**/*.cpp"}}, ctx);

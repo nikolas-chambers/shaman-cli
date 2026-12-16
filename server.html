@@ -28,7 +28,7 @@
 <pre><code class="language-sh">id=$(curl -s -X POST localhost:4096/session -d &#x27;{}&#x27; | jq -r .id)
 curl -N -X POST localhost:4096/session/$id/message -d &#x27;{&quot;text&quot;:&quot;list the TODOs&quot;}&#x27;
 shaman run --attach http://localhost:4096 &quot;same thing from another terminal&quot;</code></pre>
-<p>Clients: <a href="../sdk/python/shaman_client.py">sdk/python/shaman_client.py</a>, <a href="../sdk/typescript/client.ts">sdk/typescript/client.ts</a>.</p>
+<p>Clients: <a href="https://github.com/nikolas-chambers/shaman-cli/blob/main/sdk/python/shaman_client.py">sdk/python/shaman_client.py</a>, <a href="https://github.com/nikolas-chambers/shaman-cli/blob/main/sdk/typescript/client.ts">sdk/typescript/client.ts</a>.</p>
 <footer>shaman 0.1.0 &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>
 </main>
 </body>

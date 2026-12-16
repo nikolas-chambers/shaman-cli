@@ -32,7 +32,7 @@ shaman web                           # browser UI
 |---|---|
 | Linux x64 | release zip (CLI + desktop app), or build from source |
 | Linux arm64 | release zip, or build from source (`cmake/aarch64-linux-gnu.cmake` cross-compiles) |
-| macOS (Apple silicon, Intel) | release zip (CLI + `Shaman.app`), or build from source with Homebrew |
+| macOS (Apple silicon) | release zip (CLI + `Shaman.app`); Intel Macs: build from source with Homebrew (no Intel CI asset yet) |
 | Windows 10/11 x64 | release zip (`shaman.exe` + `shaman-desktop.exe`, WebView2), or build with MSVC |
 | Android (Termux, aarch64) | release zip (`pkg install libcurl openssl`), or `bash scripts/termux-install.sh` |
 | Android app | coming soon |

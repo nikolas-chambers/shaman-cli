@@ -95,6 +95,36 @@ jobs:
           name: shaman-linux-arm64
           path: stage/*
 
+  build-macos:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-14  # Apple silicon (arm64); Intel runners are retired, so no x64 asset yet
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install cmake ninja curl openssl nlohmann-json
+
+      # package.sh builds Release into build-release/ (with Shaman.app, since
+      # this is macOS) and writes releases/shaman-<version>-macos-arm64.zip.
+      - name: Build and package
+        run: |
+          rm -rf releases
+          export CMAKE_PREFIX_PATH="$(brew --prefix curl):$(brew --prefix openssl):$(brew --prefix nlohmann-json)"
+          bash scripts/package.sh
+
+      # Bare binary named as the in-app updater expects (see update::asset_name).
+      - name: Stage
+        run: |
+          mkdir -p stage
+          cp releases/shaman-*-macos-arm64.zip stage/
+          cp build-release/shaman stage/shaman-macos-arm64
+          ls -l stage/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shaman-macos-arm64
+          path: stage/*
+
   build-windows:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-2022
@@ -134,7 +164,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, build-linux, build-linux-arm64, build-windows]
+    needs: [test, build-linux, build-linux-arm64, build-macos, build-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write  # create the release and upload assets on v* tags

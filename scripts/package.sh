@@ -8,11 +8,12 @@ cd "$(dirname "$0")/.."
 version="$(sed -n 's/^project(shaman-cli VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"; arch="$(uname -m)"
 [ -n "${PREFIX:-}" ] && [[ "$PREFIX" == *com.termux* ]] && os="android-termux"
+[ "$os" = darwin ] && os="macos"  # match the updater's asset naming (shaman-macos-<arch>)
 case "$arch" in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; esac
 name="shaman-$version-$os-$arch"
 
 desktop=OFF  # include the desktop app when its web view library is available
-if [ "$os" = darwin ] || pkg-config --exists webkit2gtk-4.1 2>/dev/null; then desktop=ON; fi
+if [ "$os" = macos ] || pkg-config --exists webkit2gtk-4.1 2>/dev/null; then desktop=ON; fi
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DSHAMAN_BUILD_TESTS=OFF -DSHAMAN_STATIC=ON \
   -DSHAMAN_BUILD_DESKTOP=$desktop >/dev/null
 cmake --build build-release

@@ -2,13 +2,20 @@
 
 <h2 align="center">~ Your link between worlds ~</h2>
 
+<p align="center"><i>You shouldn't have to walk the dark corners of the AI era alone.<br>
+Shaman is here to guide you, without reaching into your pocket while leading you in circles.</i></p>
+
 <p align="center"><b><a href="https://nikolas-chambers.github.io/shaman-cli/">nikolas-chambers.github.io/shaman-cli</a></b></p>
 
 **Homepage: <https://nikolas-chambers.github.io/shaman-cli/>**  
 **Docs: <https://nikolas-chambers.github.io/shaman-cli/docs.html>**
 
-A coding agent for your terminal, written in C++ and focused on freedom. Bring a free API key from a provider such
-as NVIDIA, Groq or OpenRouter and start building. Each request carries only the tools it needs, so free limits go
+A coding agent for your terminal, written in C++ and focused on freedom. Bring a free API key from
+[OpenRouter](https://openrouter.ai/settings/keys),
+[NVIDIA](https://build.nvidia.com/settings/api-keys),
+[Groq](https://console.groq.com/keys),
+[Google](https://aistudio.google.com/apikey) or
+[Z.ai](https://z.ai/manage-apikey/apikey-list) and start building. Each request carries only the tools it needs, so free limits go
 further, and we are hand-tuning a curated list of free models, one by one, to work as well as they can with shaman.
 
 Inspired by the patterns of

@@ -21,6 +21,7 @@
 #include "shaman/session/redact.hpp"
 #include "shaman/session/snapshot.hpp"
 #include "shaman/session/system_prompt.hpp"
+#include "shaman/skill/skill.hpp"
 
 namespace shaman::session {
 
@@ -50,14 +51,21 @@ bool parallel_safe(const std::string& name) {
   return safe.contains(name);
 }
 
-// Soft per-request tool routing: core/unknown tools are always full; recognised
-// pack tools (browser/database/docs/github/security/memory/observability) are
-// full only when the prompt matches that bundle, otherwise stubbed behind
-// tool_search so the model can still load them on demand.
-enum class ToolBundle { core, browser, database, security, docs, github, memory, observability, unknown };
+// Per-request tool routing. Tool schemas are re-sent on every step, so only the core coding tools always go
+// out; the others go when the request calls for their bundle, and the rest are listed by name in tool_search,
+// which loads them on demand.
+enum class ToolBundle { core, web, jobs, delegate, notebook, code, plan, extra, browser, database, security, docs, github,
+                        memory, observability, unknown };
 
 std::string bundle_name(ToolBundle b) {
   switch (b) {
+    case ToolBundle::web: return "web";
+    case ToolBundle::jobs: return "jobs";
+    case ToolBundle::delegate: return "delegate";
+    case ToolBundle::notebook: return "notebook";
+    case ToolBundle::code: return "code";
+    case ToolBundle::plan: return "plan";
+    case ToolBundle::extra: return "extra";
     case ToolBundle::browser: return "browser";
     case ToolBundle::database: return "database";
     case ToolBundle::security: return "security";
@@ -70,12 +78,17 @@ std::string bundle_name(ToolBundle b) {
 }
 
 ToolBundle tool_bundle(const llm::ToolSpec& spec) {
-  static const std::set<std::string> core = {"read", "write", "edit", "multiedit", "apply_patch", "notebook_edit",
-                                             "list", "glob", "grep", "symbols", "lsp", "batch", "bash", "bash_output",
-                                             "bash_input", "bash_kill", "http", "webfetch", "websearch", "task",
-                                             "task_output", "todowrite", "todoread", "question", "memory", "skill",
-                                             "plan_exit", "mcp_resources", "tool_search"};
-  if (core.contains(spec.name)) return ToolBundle::core;
+  static const std::map<std::string, ToolBundle> builtin = {
+      {"read", ToolBundle::core}, {"write", ToolBundle::core}, {"edit", ToolBundle::core}, {"bash", ToolBundle::core},
+      {"glob", ToolBundle::core}, {"grep", ToolBundle::core}, {"list", ToolBundle::core}, {"plan_exit", ToolBundle::core},
+      {"webfetch", ToolBundle::web}, {"websearch", ToolBundle::web}, {"http", ToolBundle::web},
+      {"bash_output", ToolBundle::jobs}, {"bash_input", ToolBundle::jobs}, {"bash_kill", ToolBundle::jobs},
+      {"task", ToolBundle::delegate}, {"task_output", ToolBundle::delegate},
+      {"notebook_edit", ToolBundle::notebook}, {"symbols", ToolBundle::code}, {"lsp", ToolBundle::code},
+      {"todowrite", ToolBundle::plan}, {"todoread", ToolBundle::plan}, {"memory", ToolBundle::memory},
+      {"multiedit", ToolBundle::extra}, {"apply_patch", ToolBundle::extra}, {"batch", ToolBundle::extra},
+      {"question", ToolBundle::extra}, {"skill", ToolBundle::extra}, {"mcp_resources", ToolBundle::extra}};
+  if (auto it = builtin.find(spec.name); it != builtin.end()) return it->second;
   auto name = str::lower(spec.name);
   auto desc = str::lower(spec.description);
   auto prefix = name.substr(0, name.find('_'));
@@ -107,6 +120,12 @@ std::set<std::string> bundles_for_prompt(std::string_view text) {
     return false;
   };
   std::set<std::string> out;
+  if (has({"http://", "https://", "search the web", "web search", "look up", "google", "latest version", "online"})) out.insert("web");
+  if (has({"background", "dev server", "start the server", "run the server", "watch mode"})) out.insert("jobs");
+  if (has({"subagent", "sub-agent", "in parallel", "delegate"})) out.insert("delegate");
+  if (has({".ipynb", "notebook"})) out.insert("notebook");
+  if (has({"refactor", "rename", "references", "definition", "call sites", "callers"})) out.insert("code");
+  if (text.size() > 1500 || has({"todo", "step by step", "plan "})) out.insert("plan");
   if (has({"browser", "playwright", "chrome", "screenshot", "webpage", "website", "frontend", "web app", "localhost",
            ".tsx", ".jsx", ".html", ".css"}))
     out.insert("browser");
@@ -119,6 +138,13 @@ std::set<std::string> bundles_for_prompt(std::string_view text) {
   if (has({"github", "pull request", "issue", "ci failure", "github actions"})) out.insert("github");
   if (has({"memory", "remember", "previous", "earlier", "decision", "shared memory", "meko"})) out.insert("memory");
   if (has({"sentry", "observability", "incident", "production error"})) out.insert("observability");
+  return out;
+}
+
+// tool_search's description: the names that can be loaded.
+std::string deferred_list(const std::map<std::string, llm::ToolSpec>& specs) {
+  std::string out = "Load more tools by name when the ones you have are not enough; they are ready on your next step. Available:";
+  for (auto& [name, _] : specs) out += " " + name;
   return out;
 }
 
@@ -375,7 +401,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       req.timeout_s = model.model.timeout_s;
       int64_t prompt_tokens = request_tokens(req);
       int64_t cap = model.model.max_tokens > 0 ? model.model.max_tokens
-                                               : (prompt_tokens < 6000 ? 4096 : std::min<int64_t>(model.model.output, 16'384));
+                                               : (prompt_tokens < 6000 ? 8192 : std::min<int64_t>(model.model.output, 16'384));
       if (auto usd = available_usd(model, credit_retry); usd && model.model.cost_output > 0) {
         double available = *usd - double(prompt_tokens) * model.model.cost_input / 1e6;
         int64_t affordable = int64_t(available * 1e6 / model.model.cost_output * 0.95) - 256;
@@ -487,8 +513,10 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     if (names.is_array() && !names.empty()) {
       for (auto& n : names) {
         if (!n.is_string()) continue;
-        if (auto it = full_specs_.find(n.get<std::string>()); it != full_specs_.end())
+        if (auto it = full_specs_.find(n.get<std::string>()); it != full_specs_.end()) {
+          load_tool(it->first);
           out[it->first] = {{"description", it->second.description}, {"parameters", it->second.parameters}};
+        }
       }
     } else {
       for (auto& [name, spec] : full_specs_) out[name] = {{"description", spec.description}, {"parameters", spec.parameters}};
@@ -621,6 +649,9 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
   auto t0 = std::chrono::steady_clock::now();
   log::trace("tool_call", {{"id", call.id}, {"name", call.name}, {"input", call.input}});
   auto out = t->run(input, ctx);
+  if (full_specs_.contains(call.name)) load_tool(call.name);  // used without loading: keep it at hand
+  if (call.name == "bash" && input.value("background", false))
+    for (auto job : {"bash_output", "bash_input", "bash_kill"}) load_tool(job);
   if (out.is_error)
     if (auto why = tool::missing_params(schema, input); !why.empty()) out.text = why + "\n" + out.text;
   if (s_.plugins && !s_.plugins->empty()) {
@@ -763,6 +794,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   s_.store->save(session);
 
   std::set<std::string> active_bundles;
+  constexpr size_t kFewTools = 8;  // a small MCP server's tools are sent as they are
   if (s_.config->tool_routing == "soft") {
     std::string bundle_text = memory_query + "\n" + text;
     for (auto& f : composed.files) bundle_text += "\n" + f.generic_string();
@@ -785,29 +817,44 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
                                                               : s_.config->raw.value("reasoning_effort", std::string());
     req.tools.clear();
     full_specs_.clear();
+    const bool routing = s_.config->tool_routing == "soft" && !s_.config->defer_tools;
+    std::vector<ToolSpec> offered, loaded;
+    size_t unknown = 0;  // tools of MCP servers no bundle knows
     for (auto* t : s_.tools->all())
       if (agent->tool_enabled(t->name()) && model_allows_tool(model->model.tools, t->name()) &&
           (t->name() != "plan_exit" || agent->name == "plan")) {
-        auto spec = t->spec();
-        bool routing = s_.config->tool_routing == "soft";
-        auto bundle = tool_bundle(spec);
-        bool selected = !routing || bundle == ToolBundle::core || bundle == ToolBundle::unknown ||
-                        active_bundles.contains(bundle_name(bundle));
-        bool full = routing ? selected : !s_.config->defer_tools;
-        if (full) {
-          req.tools.push_back(spec);
-          if (s_.config->defer_tools) full_specs_[spec.name] = spec;
-          continue;
-        }
-        full_specs_[spec.name] = spec;
-        req.tools.push_back({spec.name, "Call tool_search with this name to load its full schema before using it.",
-                             Json{{"type", "object"}}});
+        offered.push_back(t->spec());
+        unknown += tool_bundle(offered.back()) == ToolBundle::unknown;
       }
+    for (auto& spec : offered) {
+      auto bundle = tool_bundle(spec);
+      bool asked = model->model.tools.is_object() && model->model.tools.contains(spec.name);  // named in the model's settings
+      if (routing && spec.name == "skill") {
+        auto wanted = skill::matching(skill::discover(s_.root), memory_query + "\n" + text);
+        if (!wanted.empty()) spec.description = wanted;
+        asked |= !wanted.empty();
+      }
+      if (routing && loaded_tools_.contains(spec.name)) loaded.push_back(spec);
+      else if (routing ? asked || bundle == ToolBundle::core || active_bundles.contains(bundle_name(bundle)) ||
+                             (bundle == ToolBundle::unknown && unknown <= kFewTools) ||
+                             (spec.name == "question" && s_.question && session.parent_id.empty())
+                       : !s_.config->defer_tools)
+        req.tools.push_back(spec);
+      else {
+        full_specs_[spec.name] = spec;
+        if (!routing)
+          req.tools.push_back({spec.name, "Call tool_search with this name to load its full schema before using it.",
+                               Json{{"type", "object"}}});
+      }
+    }
     if (!full_specs_.empty())
-      req.tools.push_back({"tool_search", "Load the full JSON schemas of tools by name. Call this before calling a tool whose arguments you do not know.",
+      req.tools.push_back({"tool_search", routing ? deferred_list(full_specs_)
+                                                  : "Load the full JSON schemas of tools by name. Call this before calling a tool whose arguments you do not know.",
                            Json{{"type", "object"},
                                 {"properties", {{"names", {{"type", "array"}, {"items", {{"type", "string"}}}}}}},
                                 {"required", Json::array({"names"})}}});
+    req.tools.insert(req.tools.end(), loaded.begin(), loaded.end());  // last, so the cached prefix stays the same
+    tools_changed_ = false;
   };
   configure();
   if (s_.plugins && !s_.plugins->empty())
@@ -821,6 +868,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   int goal_checks = 0, stop_blocks = 0;
   const int max_goal_checks = int(s_.config->raw.value("goal_max_rounds", 5));
   for (int step = 1; step <= agent->max_steps; ++step) {
+    if (tools_changed_) configure();
     log::debug(log::Cat::session, "{} step {} ({} messages, model {})", session.id, step, messages.size(), model->ref());
     req.messages = messages;
     if (estimate_tokens(req.messages) > int64_t(double(window) * ctx_cfg.prune_at))

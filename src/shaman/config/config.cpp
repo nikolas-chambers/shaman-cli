@@ -221,7 +221,7 @@ Result<Config> Config::from_json(const Json& j) {
     if (j.contains("toolRouting")) {
       auto& tr = j["toolRouting"];
       if (tr.is_string()) c.tool_routing = tr.get<std::string>();
-      else if (tr.is_boolean() && tr.get<bool>()) c.tool_routing = "soft";
+      else if (tr.is_boolean()) c.tool_routing = tr.get<bool>() ? "soft" : "off";
     }
     c.snapshot = j.value("snapshot", c.snapshot);
     c.permission = j.value("permission", Json::object());

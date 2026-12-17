@@ -64,7 +64,7 @@ export SHAMAN_MODEL=opencode/chat-test
 start_mock main
 export SHAMAN_ZEN_URL="$url"
 check "plain reply"          "echo: hello"                "$shaman" run hello
-check "short prompt cap"     "4096"                       bash -c "python3 -c \"
+check "short prompt cap"     "8192"                       bash -c "python3 -c \"
 import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 print(reqs[-1].get('max_tokens'))\""
@@ -278,12 +278,24 @@ import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 tools = {t['function']['name']: t['function'] for t in reqs[-1].get('tools', [])}
 print('yes' if 'tool_search' in tools and not tools.get('read', {}).get('parameters', {}).get('properties') else 'no')\""
-check "soft tool routing defers packs" "yes"               bash -c "env SHAMAN_CONFIG_CONTENT='{\"toolRouting\":\"soft\",\"mcp\":{\"playwright\":{\"command\":[\"python3\",\"$repo/tests/mock/mock_mcp.py\",\"--meko\"]}}}' '$shaman' run hello >/dev/null 2>&1; python3 -c \"
-import json
+last_tools() {  # last_tools <python expression over tools{name: function}>
+  python3 -c "
+import json, sys
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]
 tools = {t['function']['name']: t['function'] for t in reqs[-1].get('tools', [])}
-pw = tools.get('playwright_context_search', {})
-print('yes' if 'tool_search' in tools and pw and not pw.get('parameters', {}).get('properties') and tools.get('read', {}).get('parameters', {}).get('properties') else 'no')\""
+print('yes' if eval(sys.argv[1]) else 'no: ' + ' '.join(tools))" "$1"
+}
+# Tool schemas are re-sent every step: by default only the core tools go out, the rest are one lookup away.
+"$shaman" run hello >/dev/null 2>&1
+check "only core tools by default" "yes" last_tools "set(tools) == {'read','write','edit','bash','glob','grep','list','tool_search'} and 'webfetch' in tools['tool_search']['description'] and len(json.dumps(tools)) < 6000"
+"$shaman" run "summarise https://example.com" >/dev/null 2>&1
+check "tools follow the request" "yes" last_tools "'webfetch' in tools and 'notebook_edit' not in tools"
+"$shaman" run "use the demo skill" >/dev/null 2>&1
+check "matching skill is offered" "yes" last_tools "'demo: demo skill' in tools['skill']['description']"
+env SHAMAN_CONFIG_CONTENT='{"toolRouting":"off"}' "$shaman" run hello >/dev/null 2>&1
+check "tool routing can be off" "yes" last_tools "len(tools) > 20 and 'tool_search' not in tools"
+env SHAMAN_CONFIG_CONTENT="{\"mcp\":{\"playwright\":{\"command\":[\"python3\",\"$repo/tests/mock/mock_mcp.py\",\"--meko\"]}}}" "$shaman" run hello >/dev/null 2>&1
+check "pack tools are deferred" "yes" last_tools "'playwright_context_search' not in tools and 'playwright_context_search' in tools['tool_search']['description']"
 check "structured output and tool choice" "yes" bash -c "env SHAMAN_CONFIG_CONTENT='{\"provider\":{\"opencode\":{\"models\":{\"chat-test\":{\"responseFormat\":{\"type\":\"json_object\"},\"toolChoice\":\"none\"}}}}}' '$shaman' run hi >/dev/null 2>&1; python3 -c \"
 import json
 reqs = [json.loads(l) for l in open('$tmp/main.requests.jsonl')]

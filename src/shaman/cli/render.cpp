@@ -123,6 +123,14 @@ permission::Reply ask_terminal(const permission::Request& req) {
   return permission::Reply::reject;
 }
 
+bool can_ask() {
+#ifdef _WIN32
+  return std::ifstream("CONIN$").good();
+#else
+  return std::ifstream("/dev/tty").good();
+#endif
+}
+
 Result<std::string> question_terminal(const tool::Question& q) {
 #ifdef _WIN32
   std::ifstream tty("CONIN$");

@@ -156,7 +156,10 @@ class Runner {
   std::map<std::string, std::unique_ptr<permission::Gate>> gates_;
   std::set<std::filesystem::path> read_files_;
   tool::Context::Seen seen_;  // file mtimes at last read/write (tool::Context::seen)
-  std::map<std::string, llm::ToolSpec> full_specs_;  // withheld from requests when deferTools is on
+  std::map<std::string, llm::ToolSpec> full_specs_;  // withheld from requests; tool_search loads them
+  std::set<std::string> loaded_tools_;               // loaded on demand, sent in full from then on
+  bool tools_changed_ = false;                       // rebuild the request's tools before the next step
+  void load_tool(const std::string& name) { tools_changed_ |= loaded_tools_.insert(name).second; }
   std::vector<tool::Todo> todos_;
   std::mutex loop_mu_;
   std::vector<std::string> recent_calls_;  // doom-loop detection

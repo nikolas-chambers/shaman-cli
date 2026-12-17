@@ -2,6 +2,7 @@
 #include <fstream>
 
 #include "shaman/permission/permission.hpp"
+#include "shaman/skill/skill.hpp"
 #include "shaman/tool/builtin/edit.hpp"
 #include "shaman/tool/tool.hpp"
 #include "shaman/tool/builtin/common.hpp"
@@ -173,4 +174,15 @@ TEST(tool_input_near_misses_are_accepted) {
   const Json glob = Json::parse(R"({"properties":{"pattern":{},"path":{}},"required":["pattern"]})");
   CHECK_EQ(tool::adapt_input(glob, {{"pattern", "*"}, {"path", "src"}}).value("path", ""), std::string("src"));
   CHECK_EQ(tool::missing_params(read, {{"foo", 1}}), std::string("missing required parameter: filePath (you sent: foo)"));
+}
+
+TEST(skills_are_listed_only_when_the_request_matches) {
+  std::vector<skill::Skill> all(2);
+  all[0].name = "api-design", all[0].description = "Design APIs. A very long story follows.";
+  all[1].name = "pdf", all[1].description = std::string(400, 'x');
+  CHECK(skill::matching(all, "fix the api tests").empty());  // every word of the name must be there
+  auto d = skill::matching(all, "Review the API design");
+  CHECK(d.find("- api-design: Design APIs") != std::string::npos && d.find("long story") == std::string::npos);
+  CHECK(d.find("Others: pdf") != std::string::npos);
+  CHECK(skill::summary(all[1]).size() < 160);
 }

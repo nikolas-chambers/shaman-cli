@@ -14,8 +14,8 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
   "model": "opencode/big-pickle",           // provider/model; default: picked from providers with a key ($SHAMAN_MODEL also works)
   "default_agent": "build",
   "free_fallback": false,                   // opt-in: rate-limited or too-large no-cost model -> the next one (unlisted ids ending ":free" count as no-cost)
-  "deferTools": false,                      // send tool-name stubs + tool_search instead of every full JSON schema
-  "toolRouting": "soft",                    // soft per-request toolsets: bundle-matched pack tools full, others stubbed (still loadable via tool_search)
+  "deferTools": false,                      // true: send a stub for every tool + tool_search (replaces toolRouting)
+  "toolRouting": "soft",                    // default: core tools plus what the request needs, the rest via tool_search; "off" sends all
   "snapshot": true,                         // git-backed /undo of file changes
   "instructions": ["docs/CONVENTIONS.md"],  // SHAMAN.md or AGENTS.md load automatically
 
@@ -109,10 +109,12 @@ instructions remain available offline. The bundled `shared-memory` skill teaches
 explicitly. For Meko, create an API key in the portal and set `MEKO_API_KEY`, or use `shaman mcp auth meko` when
 the endpoint offers OAuth.
 
-Per-request tool routing (`"toolRouting": "soft"`) keeps core and unknown tools full, gives full schemas to
-recognised pack tools matching the prompt (browser, database, docs, GitHub, memory, observability, security),
-and stubs the rest behind `tool_search` so the model can still load them mid-turn. It never overrides
-`agent.tool_enabled` or model tool toggles; it only changes which schemas are sent in full.
+Tool schemas are re-sent on every step, so shaman sends only what a request needs (`"toolRouting": "soft"`, the
+default). `read`, `write`, `edit`, `bash`, `glob`, `grep` and `list` always go out. Others are added when the prompt
+calls for them: web tools for a URL, `notebook_edit` for a notebook, pack tools for their subject, `skill` when the
+prompt names a skill. MCP servers no pack describes are sent in full up to 8 tools in total. The rest are listed by
+name in `tool_search`; a tool loaded or used once stays loaded for the turn. To always send a tool to a model, set
+`"tools": {"name": true}` on that model. `"toolRouting": "off"` sends everything.
 
 ## Shell permissions
 
@@ -224,7 +226,7 @@ fields (766 models from Models.dev) under your config entries — install it und
 | `tools` | turn tools off for this model, e.g. `{"*": false, "read": true, "edit": true, "bash": true}` for a small model |
 | `responseFormat` | structured output request for OpenAI-compatible endpoints, e.g. `{"type":"json_object"}` or a JSON-schema `{"type":"json_schema","json_schema":{...}}` |
 | `toolChoice` | `auto`, `none`, `required` or `tool:<name>`; Anthropic accepts `auto`, `none`, `any`, `tool:<name>` |
-| `maxTokens` | cap sent as `max_tokens` / `max_output_tokens`. Default is 4096 for short prompts and `min(output, 16384)` otherwise |
+| `maxTokens` | cap sent as `max_tokens` / `max_output_tokens`. Default is 8192 for short prompts and `min(output, 16384)` otherwise |
 | `limits` | `rpm`, `rpd`, `tpm`, `tpd` rate/token budgets (0 disables a check). Also accepted on the provider as a default. Counters are kept in `data/usage.json` and shared by all shaman processes; when a budget is full, shaman reports how long to wait and switches to a fallback model instead of sending a call that will fail. `retry-after` / `x-ratelimit-reset-after` from a 429 is honoured, up to 30s |
 
 When a provider has a `creditURL` (built in for OpenRouter), shaman reads the remaining budget before each request and

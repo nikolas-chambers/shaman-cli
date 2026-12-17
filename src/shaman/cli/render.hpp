@@ -37,6 +37,7 @@ class JsonEvents final : public session::Events {
 permission::Reply ask_terminal(const permission::Request& req);
 // Question tool on the controlling terminal; error when there is none.
 Result<std::string> question_terminal(const tool::Question& q);
+bool can_ask();  // a terminal is there to answer question_terminal
 
 bool stdout_is_tty();
 bool stdin_is_tty();

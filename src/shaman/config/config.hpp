@@ -60,7 +60,7 @@ struct Config {
   std::string default_agent = "build";
   bool free_fallback = false;  // opt-in: on rate limits, hop to the next free model
   bool defer_tools = false;   // send tool stubs + tool_search instead of every full schema
-  std::string tool_routing;   // ""/off = all enabled tools full (or deferTools stubs); "soft" = bundle-matched tools full, others stubbed
+  std::string tool_routing = "soft";   // "off" = all enabled tools full (or deferTools stubs); "soft" = bundle-matched tools full, others stubbed
   bool snapshot = true;       // git-backed undo of file changes
   Json permission = Json::object();
   Json agent = Json::object();

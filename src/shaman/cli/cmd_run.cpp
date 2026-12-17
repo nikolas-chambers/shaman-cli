@@ -65,7 +65,9 @@ int cmd_run(App& app, const Options& o, std::string message) {
   }
   if (str::trim(message).empty()) return std::cerr << "shaman run: no message\n", 2;
 
-  session::Runner runner(app.services(ask_terminal, &g_cancel, o.yolo, question_terminal));
+  auto services = app.services(ask_terminal, &g_cancel, o.yolo, question_terminal);
+  if (!can_ask()) services.question = nullptr;  // nobody to answer: do not offer the question tool
+  session::Runner runner(std::move(services));
   if (o.accept_edits) runner.set_mode(permission::Mode::accept_edits);
   if (o.effort) runner.set_effort(*o.effort);
   TerminalEvents term(o.reasoning);

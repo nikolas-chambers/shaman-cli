@@ -130,7 +130,7 @@ class SkillTool final : public Tool {
                     "description, then follow it.";
     if (skills_.empty()) return d + " (No skills are installed.)";
     d += "\nAvailable skills:";
-    for (auto& s : skills_) d += "\n- " + s.name + ": " + s.description;
+    for (auto& s : skills_) d += "\n" + skill::summary(s);
     return d;
   }
   Json schema() const override {

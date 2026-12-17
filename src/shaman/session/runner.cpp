@@ -496,7 +496,12 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     return {out.dump(2), false, "Tool schemas"};
   }
   auto* t = s_.tools->find(call.name);
-  if (!t || !agent.tool_enabled(call.name)) return tool::error("unknown or disabled tool: " + call.name);
+  if (!t || !agent.tool_enabled(call.name)) {
+    std::string names;  // without the list, models keep guessing
+    for (auto* known : s_.tools->all())
+      if (agent.tool_enabled(known->name())) names += (names.empty() ? "" : ", ") + known->name();
+    return tool::error("unknown or disabled tool: " + call.name + ". Available tools: " + names);
+  }
   if (call.input.contains("__invalid_json")) {
     auto bad = call.input["__invalid_json"];
     return tool::error("tool arguments were not valid JSON: " + (bad.is_string() ? bad.get<std::string>() : bad.dump()));
@@ -514,7 +519,8 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
   }
 
   // Plugins may rewrite or refuse the call first.
-  Json input = call.input;
+  const Json schema = t->schema();
+  Json input = tool::adapt_input(schema, call.input);
   if (s_.plugins && !s_.plugins->empty()) {
     plugin::ToolBefore before{session.id, call.name, input};
     s_.plugins->tool_before(before);
@@ -615,6 +621,8 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
   auto t0 = std::chrono::steady_clock::now();
   log::trace("tool_call", {{"id", call.id}, {"name", call.name}, {"input", call.input}});
   auto out = t->run(input, ctx);
+  if (out.is_error)
+    if (auto why = tool::missing_params(schema, input); !why.empty()) out.text = why + "\n" + out.text;
   if (s_.plugins && !s_.plugins->empty()) {
     plugin::ToolAfter after{session.id, call.name, input, out.text, out.is_error};
     s_.plugins->tool_after(after);
@@ -686,7 +694,8 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   for (auto& m : messages)
     for (auto& c : m.tool_calls())
       if (c.name == "read" || c.name == "write" || c.name == "edit" || c.name == "multiedit")
-        if (auto f = c.input.value("filePath", ""); !f.empty()) read_files_.insert(paths::resolve(s_.root, f));
+        if (auto* t = s_.tools->find(c.name))
+          if (auto f = tool::adapt_input(t->schema(), c.input).value("filePath", ""); !f.empty()) read_files_.insert(paths::resolve(s_.root, f));
 
   // Hooks may reject the prompt or add context to it; SessionStart runs on a session's first turn.
   std::string hook_context;

@@ -11,6 +11,12 @@
 namespace shaman::tool::detail {
 namespace {
 
+// The "path" parameter, or the project root when it is missing or empty.
+std::string dir_or_root(const Json& in, const Context& ctx) {
+  auto p = in.value("path", "");
+  return p.empty() ? ctx.root.string() : p;
+}
+
 // Walk `dir`, calling fn(path) for regular files; stops when fn returns false.
 template <class Fn>
 void walk(const fs::path& dir, Fn&& fn) {
@@ -44,7 +50,7 @@ class List final : public Tool {
     return {{"type", "object"}, {"properties", {{"path", {{"type", "string"}, {"description", "Directory (default: project root)"}}}}}};
   }
   Output run(const Json& in, Context& ctx) override {
-    auto dir = ctx.path(in.value("path", ctx.root.string()));
+    auto dir = ctx.path(dir_or_root(in, ctx));
     if (!dir) return error(dir.error().message);
     if (!ctx.permit("list", dir->string(), "List " + rel(ctx, *dir))) return error("permission denied");
     std::vector<std::string> entries;
@@ -77,7 +83,7 @@ class Glob final : public Tool {
             {"required", {"pattern"}}};
   }
   Output run(const Json& in, Context& ctx) override {
-    auto dir = ctx.path(in.value("path", ctx.root.string()));
+    auto dir = ctx.path(dir_or_root(in, ctx));
     if (!dir) return error(dir.error().message);
     auto pattern = in.value("pattern", "");
     if (!ctx.permit("glob", pattern, "Glob " + pattern)) return error("permission denied");
@@ -112,7 +118,7 @@ class Grep final : public Tool {
             {"required", {"pattern"}}};
   }
   Output run(const Json& in, Context& ctx) override {
-    auto dir = ctx.path(in.value("path", ctx.root.string()));
+    auto dir = ctx.path(dir_or_root(in, ctx));
     if (!dir) return error(dir.error().message);
     auto pattern = in.value("pattern", ""), include = in.value("include", "");
     if (!ctx.permit("grep", pattern, "Grep " + pattern)) return error("permission denied");

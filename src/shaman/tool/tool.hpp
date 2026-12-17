@@ -97,6 +97,12 @@ struct Output {
   std::string diff;                    // unified diff of file changes, for display (not sent to the model)
 };
 
+// Rename parameters a model got nearly right (path or file_path for filePath, old_string for oldString,
+// line_start for offset) to the tool's own names. Anything the tool already knows is left alone.
+Json adapt_input(const Json& schema, Json input);
+// For a failed call: which required parameters were missing and which were sent ("" if none missing).
+std::string missing_params(const Json& schema, const Json& input);
+
 inline Output error(std::string msg) { return {std::move(msg), true, ""}; }
 
 class Tool {

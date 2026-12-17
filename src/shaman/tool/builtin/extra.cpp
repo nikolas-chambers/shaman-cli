@@ -237,7 +237,7 @@ class Batch final : public Tool {
         futures.push_back(p.get_future());
         continue;
       }
-      futures.push_back(std::async(std::launch::async, [t, input = c.value("input", Json::object()), &ctx] {
+      futures.push_back(std::async(std::launch::async, [t, input = adapt_input(t->schema(), c.value("input", Json::object())), &ctx] {
         Context local = ctx;  // shares the gate and read-set pointers
         return t->run(input, local);
       }));

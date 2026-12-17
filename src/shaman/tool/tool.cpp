@@ -1,5 +1,8 @@
 #include "shaman/tool/tool.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 #include "shaman/core/paths.hpp"
 #include "shaman/core/strings.hpp"
 
@@ -20,6 +23,51 @@ Result<fs::path> Context::path(const std::string& p) const {
       !permit("external_directory", resolved.string(), "Access outside project: " + resolved.string()))
     return fail("access outside the project was denied: " + resolved.string());
   return resolved;
+}
+
+Json adapt_input(const Json& schema, Json input) {
+  if (!input.is_object()) return input;
+  const Json props = schema.value("properties", Json::object());
+  static const std::vector<std::vector<std::string>> same = {
+      {"filePath", "path", "file_path", "file", "filename"},
+      {"path", "dir", "directory", "dir_path"},
+      {"offset", "line_start", "start_line"},
+      {"pattern", "query", "regex"},
+      {"command", "cmd"},
+  };
+  auto camel = [](const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); ++i) {
+      if (s[i] == '_' && i + 1 < s.size()) out += char(std::toupper(static_cast<unsigned char>(s[++i])));
+      else out += s[i];
+    }
+    return out;
+  };
+  Json out = Json::object();
+  for (auto& [key, value] : input.items()) {
+    std::string name = key;
+    if (!props.contains(key)) {
+      if (auto c = camel(key); props.contains(c)) name = c;
+      else
+        for (auto& names : same)
+          if (props.contains(names[0]) && std::ranges::find(names, key) != names.end()) {
+            name = names[0];
+            break;
+          }
+      if (name != key && (input.contains(name) || out.contains(name))) name = key;  // never overwrite a real value
+    }
+    out[name] = value;
+  }
+  return out;
+}
+
+std::string missing_params(const Json& schema, const Json& input) {
+  std::string missing, sent;
+  for (auto& r : schema.value("required", Json::array()))
+    if (!input.contains(r.get<std::string>())) missing += (missing.empty() ? "" : ", ") + r.get<std::string>();
+  if (missing.empty()) return "";
+  for (auto& [key, _] : input.items()) sent += (sent.empty() ? "" : ", ") + key;
+  return "missing required parameter: " + missing + " (you sent: " + (sent.empty() ? "nothing" : sent) + ")";
 }
 
 void Registry::add(std::unique_ptr<Tool> tool) {

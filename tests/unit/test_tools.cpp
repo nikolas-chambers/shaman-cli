@@ -161,3 +161,16 @@ TEST(shell_permission_analysis) {
   auto a = permission::analyze_shell("cat << EOF\nls; rm -rf /\nEOF\n");
   CHECK_EQ(a.commands.size(), size_t(1));                // heredoc body is data, not commands
 }
+
+TEST(tool_input_near_misses_are_accepted) {
+  const Json read = Json::parse(R"({"properties":{"filePath":{},"offset":{},"limit":{}},"required":["filePath"]})");
+  auto in = tool::adapt_input(read, {{"path", "a.py"}, {"line_start", 5}, {"limit", 9}});
+  CHECK_EQ(in.dump(), Json({{"filePath", "a.py"}, {"offset", 5}, {"limit", 9}}).dump());
+  CHECK(tool::missing_params(read, in).empty());
+  CHECK_EQ(tool::adapt_input(read, {{"file_path", "b"}}).value("filePath", ""), std::string("b"));
+  // A real value is never replaced, and a tool's own "path" stays "path".
+  CHECK_EQ(tool::adapt_input(read, {{"filePath", "a"}, {"path", "b"}}).value("filePath", ""), std::string("a"));
+  const Json glob = Json::parse(R"({"properties":{"pattern":{},"path":{}},"required":["pattern"]})");
+  CHECK_EQ(tool::adapt_input(glob, {{"pattern", "*"}, {"path", "src"}}).value("path", ""), std::string("src"));
+  CHECK_EQ(tool::missing_params(read, {{"foo", 1}}), std::string("missing required parameter: filePath (you sent: foo)"));
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Features - shaman</title>
+<link rel="stylesheet" href="style.css?v=20261217">
+</head>
+<body>
+<nav><div class="brand">shaman</div><div class="tag">a coding agent for your terminal</div>
+<a class="top" href="index.html">Homepage</a>
+<a class="top" href="docs.html">Docs</a>
+<div class="navlabel">Reference</div>
+<a href="features.html" class="on">Features</a>
+<a href="architecture.html">Architecture</a>
+<a href="config.html">Config</a>
+<a href="plugins.html">Plugins</a>
+<a href="server.html">Server</a>
+<a href="packs.html">Packs</a>
+<a href="packs/meko.html">Meko pack</a>
+<a href="packs/browser.html">Browser pack</a>
+</nav>
+<main>
+<h1 id="features">Features<a class="anchor" href="#features">#</a></h1>
+<p>Everything shaman does, in one place. &quot;Comparable to&quot; names other agents with a similar feature, so you know what to expect; <strong>extra</strong> marks what shaman adds. Details live in the <a href="packs/browser.html">README</a> and <a href="config.html">CONFIG</a>.</p>
+<h2 id="models-and-providers">Models and providers<a class="anchor" href="#models-and-providers">#</a></h2>
+<table><thead><tr><th>Feature</th><th>Comparable to</th></tr></thead><tbody><tr><td>20+ providers with a key, any OpenAI-compatible, OpenAI Responses or Anthropic-style endpoint, Ollama and LM Studio</td><td>opencode</td></tr><tr><td>Tuned models: settings tested on a real coding job for each model, built into the binary, best first</td><td>Aider (per-model settings)</td></tr><tr><td>Only tuned models listed by default (<code>tunedOnly</code>); any model still works by name</td><td><strong>extra</strong></td></tr><tr><td>Per-model reasoning effort, temperature, output cap, context size and tool choice</td><td>Claude Code, Codex, opencode</td></tr><tr><td>Per-model rate limits (<code>rpm</code>/<code>rpd</code>/<code>tpm</code>/<code>tpd</code>), shared across shaman processes</td><td><strong>extra</strong></td></tr><tr><td>Waits out per-minute limits; backs off and retries on 429, honouring <code>retry-after</code></td><td>Claude Code</td></tr><tr><td>Output cap shrinks to fit a nearly empty prepaid balance</td><td><strong>extra</strong></td></tr><tr><td>Opt-in fallback to another no-cost model when one is rate limited</td><td><strong>extra</strong></td></tr><tr><td>Curated model database plugin (766 models from Models.dev)</td><td>opencode (Models.dev)</td></tr></tbody></table>
+<h2 id="agent-loop">Agent loop<a class="anchor" href="#agent-loop">#</a></h2>
+<table><thead><tr><th>Feature</th><th>Comparable to</th></tr></thead><tbody><tr><td>Core tools sent every step, the rest loaded on demand through <code>tool_search</code></td><td>Claude Code</td></tr><tr><td>A pack&#x27;s tools sent when the request is about its subject (browser, database, ...)</td><td><strong>extra</strong></td></tr><tr><td>Skills: every skill listed in one line, its instructions loaded when used; <code>.agents</code>, <code>.claude</code> and built-in skills</td><td>Claude Code, Codex</td></tr><tr><td>Read, write, edit, multi-edit, <code>apply_patch</code>, notebooks, list, glob, grep, bash</td><td>Claude Code, Codex, opencode</td></tr><tr><td>Background shell jobs with output, input and kill</td><td>Claude Code</td></tr><tr><td>Subagents (<code>task</code>), also in the background</td><td>Claude Code, opencode</td></tr><tr><td>Todo list</td><td>Claude Code, opencode</td></tr><tr><td>Plan mode that ends by asking you to approve the plan</td><td>Claude Code, opencode, Cline</td></tr><tr><td><code>question</code>: the agent asks you, and is not offered when nobody can answer</td><td>Claude Code</td></tr><tr><td><code>/goal</code>: keeps working until the goal is verified</td><td>Codex</td></tr><tr><td>Read-only tools run in parallel</td><td>Claude Code, Codex</td></tr><tr><td>Loop guard against runaway repeats</td><td></td></tr><tr><td>Formatter and language-server errors reported after each edit</td><td>opencode</td></tr><tr><td><code>symbols</code>: definitions, outlines and a repository map across 25 languages</td><td>Aider (repo map)</td></tr><tr><td>Web fetch, web search and HTTP</td><td>Claude Code, Codex</td></tr></tbody></table>
+<h2 id="context-and-memory">Context and memory<a class="anchor" href="#context-and-memory">#</a></h2>
+<table><thead><tr><th>Feature</th><th>Comparable to</th></tr></thead><tbody><tr><td>Automatic compaction, with old tool outputs pruned first</td><td>Claude Code, Codex, opencode</td></tr><tr><td><code>/context</code> shows where the context window goes</td><td>Claude Code</td></tr><tr><td><code>AGENTS.md</code> / <code>CLAUDE.md</code> instructions, nested by folder</td><td>Claude Code, Codex</td></tr><tr><td><code># note</code> saves to project memory</td><td>Claude Code</td></tr><tr><td>Shared memory providers (local, or Meko over MCP), searched before a turn and fed after it</td><td><strong>extra</strong></td></tr></tbody></table>
+<h2 id="safety">Safety<a class="anchor" href="#safety">#</a></h2>
+<table><thead><tr><th>Feature</th><th>Comparable to</th></tr></thead><tbody><tr><td>Edits and commands ask first; accept-edits and plan modes (<code>Shift-Tab</code>)</td><td>Claude Code</td></tr><tr><td>Permission rules per tool and command pattern</td><td>Claude Code, opencode</td></tr><tr><td>OS sandbox for shell commands (bubblewrap, sandbox-exec)</td><td>Claude Code, Codex</td></tr><tr><td>Hooks before and after tools, on each prompt and when the agent stops</td><td>Claude Code</td></tr><tr><td><code>/revert</code>, <code>/fork</code> and <code>/undo</code> from snapshots outside your git history</td><td>Claude Code, opencode, Cline</td></tr><tr><td>Secrets redacted from tool output; read-before-edit</td><td></td></tr><tr><td>Keys in the OS keychain</td><td></td></tr></tbody></table>
+<h2 id="surfaces">Surfaces<a class="anchor" href="#surfaces">#</a></h2>
+<table><thead><tr><th>Feature</th><th>Comparable to</th></tr></thead><tbody><tr><td>Full-screen terminal UI with themes, keybinds and a statusline</td><td>Claude Code, opencode</td></tr><tr><td>One-shot runs with JSON events (<code>shaman run --format json</code>)</td><td>Claude Code, Codex</td></tr><tr><td>Web UI and desktop window, several sessions at once, phone pairing by QR code</td><td>opencode</td></tr><tr><td>HTTP API with Python and TypeScript clients</td><td>opencode</td></tr><tr><td>VS Code extension; Agent Client Protocol for Zed</td><td></td></tr><tr><td>MCP client (stdio, HTTP, OAuth, resources, prompts) and MCP server</td><td>Claude Code, Codex, opencode</td></tr><tr><td><code>/shaman</code> on GitHub issues and PRs</td><td>Claude Code, Codex, Copilot</td></tr><tr><td>Plugins in any language; curated packs</td><td>Claude Code, opencode</td></tr><tr><td>Sessions: export, import, share, search, stats, fork, archive</td><td>opencode</td></tr><tr><td>New release offered at start: update now (verified download), skip this version, or later; <code>update_check: false</code> turns it off</td><td>Codex</td></tr><tr><td>Git worktrees, cron schedules, <code>doctor</code>, shell completions</td><td></td></tr><tr><td>One native binary with millisecond startup; portable mode; Linux, macOS, Windows, Termux</td><td><strong>extra</strong></td></tr></tbody></table>
+<footer>shaman 0.1.0 &middot; <a href="https://github.com/nikolas-chambers/shaman-cli">source</a></footer>
+</main>
+</body>
+</html>

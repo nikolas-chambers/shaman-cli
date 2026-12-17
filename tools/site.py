@@ -9,6 +9,7 @@ import shutil
 import sys
 
 DOCS = [
+    ("features.html", "docs/FEATURES.md", "Features"),
     ("architecture.html", "docs/ARCHITECTURE.md", "Architecture"),
     ("config.html", "docs/CONFIG.md", "Config"),
     ("plugins.html", "docs/PLUGINS.md", "Plugins"),
@@ -24,6 +25,7 @@ for _href, _rel, _label in DOCS:
     DOC_PAGES[_rel.rsplit("/", 1)[-1]] = _href
 
 DOC_BLURB = {
+    "Features": "Everything shaman does, and comparable features in other agents.",
     "Architecture": "How the pieces fit: binary layout, request flow, module boundaries and error handling.",
     "Config": "Every configuration file, environment variable and precedence rule.",
     "Plugins": "Hook into tool calls, prompts and permissions from Python or TypeScript.",

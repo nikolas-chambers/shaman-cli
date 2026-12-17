@@ -435,14 +435,19 @@ unset SHAMAN_CONFIG_CONTENT
 
 start_mock limited --rate-limit chat-test
 export SHAMAN_ZEN_URL="$url"
-export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
+export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
 check "free fallback"        "switching to" "$shaman" run hi
+# Redirected output must show progress while the run is going, not all at once at the end.
+check "notices are live"     "retrying in"  bash -c "'$shaman' run hi >'$tmp/live.log' 2>&1 </dev/null & p=\$!; sleep 1.5; kill -0 \$p && cat '$tmp/live.log'; kill \$p"
+
+export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
+check "fallback off by default" "stayed" bash -c "out=\$('$shaman' run hi 2>&1 </dev/null); case \$out in *'switching to'*) echo switched;; *'rate limited'*) echo stayed;; esac"
 
 start_mock toolarge --too-large chat-test
 export SHAMAN_ZEN_URL="$url"
-export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
+export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
 check "413 falls back"       "echo: hi"     "$shaman" run hi
-export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
+export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
 check "413 widens to free"   "echo: hi"     "$shaman" run hi
 start_mock stdin
 export SHAMAN_ZEN_URL="$url"

@@ -10,6 +10,7 @@ using namespace llm;
 
 
 Json openai_chat_body(const ChatRequest& req) {
+  const bool gemini = req.model.find("gemini") != std::string::npos;
   Json messages = Json::array();
   if (!req.system.empty()) messages.push_back({{"role", "system"}, {"content", req.system}});
   for (auto& m : req.messages) {
@@ -44,11 +45,18 @@ Json openai_chat_body(const ChatRequest& req) {
     auto text = m.text();
     msg["content"] = text.empty() ? Json(nullptr) : Json(text);
     Json calls = Json::array();
+    bool is_signed = false;  // any call in this message carries its own signature
     for (auto& c : m.tool_calls()) {
       Json call = {{"id", c.id}, {"type", "function"}, {"function", {{"name", c.name}, {"arguments", c.input.dump()}}}};
       if (c.meta.is_object() && c.meta.contains("extra_content")) call["extra_content"] = c.meta["extra_content"];
+      is_signed |= call.contains("extra_content");
       calls.push_back(call);
     }
+    // Gemini rejects tool calls without its signature, which calls made by another model (a
+    // fallback or /model switch) never have. This is Google's documented placeholder for them.
+    // Gemini signs only the first of parallel calls, so one signature covers the message.
+    if (gemini && !calls.empty() && !is_signed)
+      calls[0]["extra_content"] = {{"google", {{"thought_signature", "skip_thought_signature_validator"}}}};
     if (!calls.empty()) msg["tool_calls"] = calls;
     messages.push_back(msg);
   }

@@ -191,7 +191,7 @@ first and graduate into built-ins only after tests/evals prove them.
 Native binary with millisecond startup · portable mode · safer defaults (read-before-edit, loop guard, secrets
 redacted, OS sandbox, hooks) · plan approval and permission modes · reasoning effort, model variants and context
 budgets per model · credit-aware output caps and per-model rate limits · revert/fork/redo/archive on any message ·
-fallback between no-cost models · context pruning before compaction · background subagents and shell jobs ·
+opt-in fallback between no-cost models · context pruning before compaction · background subagents and shell jobs ·
 `/goal` · worktrees · scheduling · append-only sessions · undo outside your git history · formatters only where
 configured · commands never hang on a prompt · plugins in any language · curated MCP presets · optional
 shared-memory providers (local + MCP/Meko) · standard `.agents`/`.claude` skills and nested instructions ·

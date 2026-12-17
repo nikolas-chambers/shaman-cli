@@ -95,6 +95,19 @@ TEST(openai_thought_signature_roundtrip) {
   CHECK_EQ(llm::message_from_json(llm::to_json(req.messages[0])).tool_calls()[0].meta, call.meta);  // persisted
 }
 
+TEST(openai_gemini_accepts_other_models_tool_calls) {
+  llm::ToolCallPart one{"a", "ls", Json::object(), Json()}, two{"b", "ls", Json::object(), Json()};
+  llm::ChatRequest req;
+  req.messages.push_back({llm::Role::assistant, {one, two}});
+  req.model = "gemini-3.5-flash";
+  auto calls = provider::openai_chat_body(req)["messages"][0]["tool_calls"];
+  CHECK_EQ(calls[0]["extra_content"]["google"]["thought_signature"].get<std::string>(),
+           std::string("skip_thought_signature_validator"));
+  CHECK(!calls[1].contains("extra_content"));
+  req.model = "gpt-oss-120b";
+  CHECK(!provider::openai_chat_body(req)["messages"][0]["tool_calls"][0].contains("extra_content"));
+}
+
 TEST(plugin_model_enrichment_precedence) {
   Config cfg;
   cfg.provider = Json::parse(R"({"anthropic":{"models":{"claude-sonnet-5":{"timeout":42}}}})");

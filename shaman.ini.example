@@ -40,7 +40,7 @@ agent = build
 ; Permission mode: default (ask before edits and commands), acceptEdits, yolo (allow everything not denied)
 mode = default
 ; When a no-cost model is rate limited, try the next one
-free_fallback = true
+free_fallback = false
 ; Snapshots so /undo and /revert can restore files (kept outside your git history)
 snapshot = true
 ; Mask API keys, tokens and private keys in tool output before the model sees them

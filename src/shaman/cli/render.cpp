@@ -75,13 +75,14 @@ void TerminalEvents::tool_end(const llm::ToolCallPart& call, const tool::Output&
       std::cout << "  " << (color_ ? c : "") << l << (color_ ? kReset : "") << "\n";
     }
   }
+  std::cout << std::flush;
 }
 
 void TerminalEvents::step_end(int, const llm::Usage&, const std::string&) {}
 
 void TerminalEvents::notice(std::string_view n) {
   if (mid_line_) std::cout << "\n", mid_line_ = false;
-  std::cout << (color_ ? kYellow : "") << n << (color_ ? kReset : "") << "\n";
+  std::cout << (color_ ? kYellow : "") << n << (color_ ? kReset : "") << "\n" << std::flush;  // live in a log file too
 }
 
 void TerminalEvents::finish() {

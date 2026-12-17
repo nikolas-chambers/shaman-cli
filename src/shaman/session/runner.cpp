@@ -300,7 +300,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
 
   // When the network or a provider is down, give up quickly instead of walking every model with backoff:
   // a host that refuses connections is not retried and its other models are skipped, the chain is capped,
-  // and fallback stops after about a minute.
+  // and after the first switch, fallback stops after about a minute.
   auto is_unreachable = [](const Error& e) {
     if (e.unreachable) return true;
     // Fallback for errors re-wrapped on the way up; curl's wording varies by version.
@@ -339,7 +339,9 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       auto next = s_.providers->resolve(chain[m]);
       if (!next) continue;
       if (dead_hosts.contains(next->endpoint.base_url)) continue;
-      if (tried >= kMaxModels || std::chrono::steady_clock::now() - started > std::chrono::seconds(60)) {
+      // The time limit never blocks the first switch: an overloaded model can take minutes to say 503.
+      bool out_of_time = tried >= 2 && std::chrono::steady_clock::now() - started > std::chrono::seconds(60);
+      if (tried >= kMaxModels || out_of_time) {
         log::debug(log::Cat::provider, "fallback budget used ({} models)", tried);
         break;
       }

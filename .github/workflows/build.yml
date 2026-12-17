@@ -97,7 +97,7 @@ jobs:
 
   build-macos:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-14  # Apple silicon (arm64); Intel runners are retired, so no x64 asset yet
+    runs-on: macos-latest  # Apple silicon (arm64); pinned versions get retired (macos-14 was in Dec 2026)
     steps:
       - uses: actions/checkout@v4
 

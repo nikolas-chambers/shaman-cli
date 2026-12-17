@@ -438,5 +438,12 @@ export SHAMAN_ZEN_URL="$url"
 export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
 check "free fallback"        "switching to" "$shaman" run hi
 
+start_mock toolarge --too-large chat-test
+export SHAMAN_ZEN_URL="$url"
+export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
+check "413 falls back"       "echo: hi"     "$shaman" run hi
+export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
+check "413 widens to free"   "echo: hi"     "$shaman" run hi
+
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

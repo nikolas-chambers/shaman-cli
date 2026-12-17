@@ -264,11 +264,39 @@ Result<provider::Resolved> Runner::pick_model(const Info& session, const agent::
   return s_.providers->default_model();
 }
 
+// A request this model cannot take at its size: HTTP 413, or a 400 that says the prompt/context is too long.
+// Retrying it unchanged never helps (Groq's free tier returns 413 when one request exceeds its tokens-per-minute cap).
+bool too_large(const Error& e) {
+  if (e.code == 413) return true;
+  if (e.code != 400) return false;
+  std::string m = e.message;
+  std::ranges::transform(m, m.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  for (auto s : {"context length", "context window", "maximum context", "too many tokens", "prompt is too long",
+                 "input is too long", "request too large", "reduce the length", "token limit", "exceeds the maximum"})
+    if (m.find(s) != std::string::npos) return true;
+  return false;
+}
+
+// Shrink an outgoing request for one retry after "too large": old tool outputs pruned hard, long older texts cut
+// in the middle. The system prompt and the latest message stay whole. Returns the estimated tokens saved.
+int64_t compact_request(ChatRequest& req) {
+  int64_t before = request_tokens(req);
+  prune_old_outputs(req.messages, 1);
+  for (size_t i = 0; i + 1 < req.messages.size(); ++i)
+    for (auto& p : req.messages[i].parts)
+      if (auto* t = std::get_if<TextPart>(&p); t && t->text.size() > 4000)
+        t->text = t->text.substr(0, 1500) + std::format("\n[... {} characters cut to fit the model ...]\n", t->text.size() - 3000) +
+                  t->text.substr(t->text.size() - 1500);
+  return before - request_tokens(req);
+}
+
 Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatRequest& base, Events& events) {
   // Retry transient failures with backoff, then walk the free fallback chain.
   std::vector<std::string> chain{model.ref()};
   if (s_.config->free_fallback && model.model.free())
     for (auto& f : s_.providers->free_fallbacks(model.ref())) chain.push_back(f);
+  ChatRequest work = base;   // compacted once if a model says the request is too large
+  bool compacted = false, widened = false;
 
   // When the network or a provider is down, give up quickly instead of walking every model with backoff:
   // a host that refuses connections is not retried and its other models are skipped, the chain is capped,
@@ -329,7 +357,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
       } else if (attempt > 0 && is_unreachable(last)) {  // one quick retry for a blip, then move on
         if (attempt > 1) break;
         pause(std::chrono::milliseconds(500));
-      } else if (attempt > 0 && last.message != "empty response from model") {
+      } else if (attempt > 0 && last.message != "empty response from model" && last.message != "request compacted") {
         int seconds = (last.code == 429 && last.retry_after_s > 0) ? last.retry_after_s : (1 << attempt);
         if (seconds > 30) {  // honour long retry-after by moving on, not by blocking the user for minutes
           events.notice(std::format("rate limited for {}s; trying another model", seconds));
@@ -339,7 +367,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
         pause(std::chrono::seconds(seconds));
         if (s_.cancel && s_.cancel->load()) return fail("cancelled");
       }
-      ChatRequest req = base;
+      ChatRequest req = work;
       req.model = model.model.id;
       // Per-model tweaks: temperature and effort unless the agent (or /effort) set them, extra body fields.
       req.timeout_s = model.model.timeout_s;
@@ -418,6 +446,24 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
         retry_for_credit = true;  // one fresh-budget retry, never a loop
         events.notice("credit check failed; refreshing budget and retrying once");
         continue;
+      }
+      if (too_large(last) && !streamed) {
+        // Too big for THIS model: shrink once and retry it (keeps the user's choice), else try the next model.
+        if (!compacted) {
+          compacted = true;
+          if (compact_request(work) * 100 >= request_tokens(base) * 15) {  // only worth it if it saves >= 15%
+            events.notice(std::format("{}: request too large; retrying with a compacted prompt", model.ref()));
+            last.message = "request compacted";  // not a backoff case
+            continue;
+          }
+        }
+        if (!widened && s_.config->free_fallback && m + 1 == chain.size()) {
+          widened = true;  // nothing left in the chain: free models may have the room this one lacks
+          for (auto& f : s_.providers->free_fallbacks(model.ref()))
+            if (std::ranges::find(chain, f) == chain.end()) chain.push_back(f);
+        }
+        events.notice(std::format("{}: request too large for this model; trying another", model.ref()));
+        break;
       }
       // Never retry once output reached the user; that would duplicate it.
       if (!last.retryable || streamed) return std::unexpected(last);

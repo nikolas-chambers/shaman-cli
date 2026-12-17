@@ -36,7 +36,10 @@ apps/        main.cpp (shaman), desktop.cpp (shaman-desktop)
 2. `Runner::prompt` snapshots the worktree, appends the user message to the session, and builds a
    `ChatRequest`: the system prompt (`session/system_prompt`), the history and the agent's enabled tools.
 3. The resolved `Provider` streams `StreamEvent`s (text, reasoning, whole tool calls, usage, finish).
-   Retryable failures back off, then walk the free-model fallback chain.
+   Retryable failures back off, then walk the free-model fallback chain. A request too large for a model
+   (HTTP 413, or a 400 saying the context is too long) is shrunk once (old tool outputs and long older texts
+   cut) and retried; if it still does not fit, the next model is tried, widening to free models when
+   `free_fallback` is on.
 4. Each tool call goes through the doom-loop guard, then `Tool::run`. Tools ask the `permission::Gate`
    themselves, because the subject (command, path, URL) depends on their input.
 5. Tool results are appended as a user message and the loop continues until the model stops calling tools,

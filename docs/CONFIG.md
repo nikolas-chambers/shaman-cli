@@ -13,7 +13,7 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
 {
   "model": "opencode/big-pickle",           // provider/model; default: picked from providers with a key ($SHAMAN_MODEL also works)
   "default_agent": "build",
-  "free_fallback": true,                    // rate-limited no-cost model -> the next one
+  "free_fallback": true,                    // rate-limited or too-large no-cost model -> the next one
   "deferTools": false,                      // send tool-name stubs + tool_search instead of every full JSON schema
   "toolRouting": "soft",                    // soft per-request toolsets: bundle-matched pack tools full, others stubbed (still loadable via tool_search)
   "snapshot": true,                         // git-backed /undo of file changes

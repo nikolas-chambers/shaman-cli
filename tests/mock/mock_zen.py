@@ -19,6 +19,7 @@ scenario:
 Flags:
   --port N              listen port (default 8765; 0 picks a free one)
   --rate-limit MODEL    answer 429 for MODEL (repeatable) to test fallback
+  --too-large MODEL     answer 413 for MODEL (repeatable), like Groq's per-request TPM cap
   --log FILE            append every request body as JSONL
   --script FILE         scripted conversations (see above)
 
@@ -88,6 +89,9 @@ def make_handler(args):
                 return self.send_json(404, {"error": {"message": "not found"}})
             if body.get("model") in args.rate_limit:
                 return self.send_json(429, {"error": {"message": "rate limited"}})
+            if body.get("model") in args.too_large:
+                return self.send_json(413, {"error": {"message": "Request too large for model `" + body["model"]
+                    + "` on tokens per minute (TPM): Limit 8000, Requested 9500"}})
             if args.max_afford and body.get("max_tokens", 0) > args.max_afford:
                 return self.send_json(402, {"error": {"message":
                     f"This request requires more credits, or fewer max_tokens. You requested up to "
@@ -281,6 +285,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--rate-limit", action="append", default=[])
+    p.add_argument("--too-large", action="append", default=[])
     p.add_argument("--max-afford", type=int, default=0)
     p.add_argument("--remaining-credits", type=float, default=0)
     p.add_argument("--log")

@@ -7,7 +7,11 @@
 **Homepage: <https://nikolas-chambers.github.io/shaman-cli/>**  
 **Docs: <https://nikolas-chambers.github.io/shaman-cli/docs.html>**
 
-A coding agent for your terminal, written in C++. Inspired by the patterns of
+A coding agent for your terminal, written in C++ and focused on freedom. Bring a free API key from a provider such
+as NVIDIA, Groq or OpenRouter and start building. Each request carries only the tools it needs, so free limits go
+further, and we are hand-tuning a curated list of free models, one by one, to work as well as they can with shaman.
+
+Inspired by the patterns of
 [Claude Code](https://code.claude.com/docs/en/overview),
 [Muse](https://github.com/openai/codex),
 [opencode](https://github.com/anomalyco/opencode),
@@ -96,8 +100,8 @@ Per model you can set reasoning effort, temperature, extra request fields, which
 it uses (for small or cheap models) and per-model `limits` (`rpm`/`rpd`/`tpm`/`tpd`) so a free tier is not exhausted;
 `/effort low|medium|high|off` changes thinking live. Counters are shared across CLI processes and 429 `retry-after`
 is honoured. Thinking is kept across tool
-calls where the API needs it. `deferTools` sends tool-name stubs plus a `tool_search` tool instead of every full
-schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-models).
+calls where the API needs it. Only the core tools and those the request needs are sent; the rest load on
+demand through `tool_search`. Consecutive read-only tools run in parallel. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-models).
 
 ## Use
 

@@ -120,7 +120,11 @@ Result<Response> perform(const Request& req, const std::function<bool(std::strin
 
   if (rc != CURLE_OK && !ctx.aborted) {
     if (req.cancel && req.cancel->load()) return fail("cancelled");
-    return fail(std::string("network error: ") + curl_easy_strerror(rc), 0, true);
+    // Classify by code, not by curl's wording (it changes between versions: "Couldn't" became "Could not").
+    Error e{std::string("network error: ") + curl_easy_strerror(rc), 0, true};
+    e.unreachable = rc == CURLE_COULDNT_CONNECT || rc == CURLE_COULDNT_RESOLVE_HOST || rc == CURLE_COULDNT_RESOLVE_PROXY ||
+                    rc == CURLE_OPERATION_TIMEDOUT || rc == CURLE_SSL_CONNECT_ERROR || rc == CURLE_RECV_ERROR;
+    return std::unexpected(std::move(e));
   }
   return res;
 }

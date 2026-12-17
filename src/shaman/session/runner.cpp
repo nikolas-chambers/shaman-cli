@@ -274,7 +274,9 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
   // a host that refuses connections is not retried and its other models are skipped, the chain is capped,
   // and fallback stops after about a minute.
   auto is_unreachable = [](const Error& e) {
-    for (auto s : {"Couldn't connect", "Could not resolve", "Couldn't resolve", "Connection refused", "Failure when receiving data",
+    if (e.unreachable) return true;
+    // Fallback for errors re-wrapped on the way up; curl's wording varies by version.
+    for (auto s : {"Couldn't connect", "Could not connect", "Could not resolve", "Couldn't resolve", "Connection refused", "Failure when receiving data",
                    "timed out", "SSL connect error"})
       if (e.message.find(s) != std::string::npos) return true;
     return false;

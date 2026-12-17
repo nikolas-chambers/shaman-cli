@@ -11,6 +11,7 @@ struct Error {
   int code = 0;            // HTTP status or errno, 0 if not applicable
   bool retryable = false;  // transient: rate limit, 5xx, network
   int retry_after_s = 0;   // 429 Retry-After / x-ratelimit-reset-after, seconds
+  bool unreachable = false;  // host down/unknown/timed out: move on fast instead of backing off
 };
 
 template <class T = void>

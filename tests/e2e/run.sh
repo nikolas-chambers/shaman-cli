@@ -449,6 +449,9 @@ export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test"
 check "413 falls back"       "echo: hi"     "$shaman" run hi
 export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
 check "413 widens to free"   "echo: hi"     "$shaman" run hi
+export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test"}'
+check "413 alone stays put"  "stayed"       bash -c "out=\$('$shaman' run hi 2>&1 </dev/null); case \$out in *'trying another'*) echo moved;; *'too large for this model'*) echo stayed;; esac"
+
 start_mock stdin
 export SHAMAN_ZEN_URL="$url"
 export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test"}'

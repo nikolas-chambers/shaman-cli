@@ -1,4 +1,7 @@
 // run, run --attach, and the line-based interface.
+#include <poll.h>
+#include <unistd.h>
+
 #include <format>
 #include <iostream>
 #include <iterator>
@@ -24,8 +27,17 @@ Result<session::Info> open_session(App& app, const Options& o) {
   return app.store->create(agent, o.model.value_or(""));
 }
 
+// Piped input joins the prompt (`git diff | shaman run "review this"`). With no prompt
+// argument stdin is the prompt, so wait for it. With one, read stdin only if input is
+// ready soon: agents and CI often leave stdin an open pipe nobody writes to, and a
+// blocking read there hangs the run forever.
+static bool stdin_ready(int timeout_ms) {
+  pollfd p{STDIN_FILENO, POLLIN, 0};
+  return poll(&p, 1, timeout_ms) > 0 && (p.revents & (POLLIN | POLLHUP));
+}
+
 static std::string read_stdin_if_piped(std::string message) {
-  if (!stdin_is_tty()) {
+  if (!stdin_is_tty() && (message.empty() || stdin_ready(200))) {
     std::string piped(std::istreambuf_iterator<char>(std::cin), {});
     if (!piped.empty()) message = message.empty() ? piped : message + "\n\n" + piped;
   }

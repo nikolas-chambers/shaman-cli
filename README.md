@@ -104,7 +104,7 @@ schema, and consecutive read-only tools run in parallel. See [docs/CONFIG.md](do
 | | |
 |---|---|
 | `shaman [message]` | Full-screen UI. Type `/` to substring-search commands inline, `Ctrl-P` commands, `Shift-Tab` permission mode, `Esc` stop |
-| `shaman run [message]` | One-shot. `-f` attaches files/images, `@path` inlines files, `--format json` |
+| `shaman run [message]` | One-shot. `-f` attaches files/images, `@path` inlines files, `--format json`. Piped input joins the message; with a message given, an idle stdin is not waited on |
 | `shaman serve` / `web` | HTTP API and web UI ([docs/SERVER.md](docs/SERVER.md)); `shaman-desktop` is the same UI in a window; `--pair` shows a QR code to open it on your phone |
 | `shaman acp` | Agent Client Protocol, for Zed and other editors |
 | VS Code | the Shaman extension ([editors/vscode](editors/vscode)): chat in the sidebar, send a selection or file |

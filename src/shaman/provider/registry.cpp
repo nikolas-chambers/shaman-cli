@@ -218,7 +218,13 @@ Result<Resolved> Registry::resolve(std::string_view ref) const {
     for (auto& m : visible_models(p))
       if (m.id == mid) return build(p, m);
     if (!pid.empty()) {
-      if (p.any_model) return build(p, ModelInfo{mid, mid});  // unknown id: pass through with defaults
+      if (p.any_model) {  // unknown id: pass through with defaults
+        ModelInfo m{mid, mid};
+        // OpenRouter marks free variants with a ":free" suffix; knowing it is free lets
+        // a rate-limited run fall back to other free models instead of failing.
+        m.is_free = mid.size() > 5 && mid.ends_with(":free");
+        return build(p, m);
+      }
     }
   }
   return fail("unknown model '" + std::string(ref) + "' (see `shaman models`)");

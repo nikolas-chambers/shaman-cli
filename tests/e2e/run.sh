@@ -444,6 +444,13 @@ export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencod
 check "413 falls back"       "echo: hi"     "$shaman" run hi
 export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
 check "413 widens to free"   "echo: hi"     "$shaman" run hi
+start_mock stdin
+export SHAMAN_ZEN_URL="$url"
+export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test"}'
+# Agents and CI leave stdin an open pipe nobody writes to: a prompt argument must not wait on it.
+check "idle stdin pipe"      "echo: hi"     bash -c "sleep 30 | timeout 15 '$shaman' run hi"
+check "piped stdin joins"    "piped text"   bash -c "echo piped text | '$shaman' run hi"
+unset SHAMAN_CONFIG_CONTENT
 
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

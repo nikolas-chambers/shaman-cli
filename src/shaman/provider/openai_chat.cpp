@@ -43,7 +43,8 @@ Json openai_chat_body(const ChatRequest& req) {
     }
     Json msg = {{"role", "assistant"}};
     auto text = m.text();
-    msg["content"] = text.empty() ? Json(nullptr) : Json(text);
+    // Tool calls without text: null is the norm, but Cloudflare's gpt-oss rejects it and takes "".
+    msg["content"] = text.empty() && !req.model.starts_with("@cf/") ? Json(nullptr) : Json(text);
     Json calls = Json::array();
     bool is_signed = false;  // any call in this message carries its own signature
     for (auto& c : m.tool_calls()) {

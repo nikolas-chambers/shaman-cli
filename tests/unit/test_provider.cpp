@@ -108,6 +108,15 @@ TEST(openai_gemini_accepts_other_models_tool_calls) {
   CHECK(!provider::openai_chat_body(req)["messages"][0]["tool_calls"][0].contains("extra_content"));
 }
 
+TEST(openai_tool_calls_without_text) {
+  llm::ChatRequest req;
+  req.messages.push_back({llm::Role::assistant, {llm::ToolCallPart{"a", "ls", Json::object(), Json()}}});
+  req.model = "gpt-oss-120b";
+  CHECK(provider::openai_chat_body(req)["messages"][0]["content"].is_null());
+  req.model = "@cf/openai/gpt-oss-120b";
+  CHECK_EQ(provider::openai_chat_body(req)["messages"][0]["content"].get<std::string>(), std::string());
+}
+
 TEST(plugin_model_enrichment_precedence) {
   Config cfg;
   cfg.provider = Json::parse(R"({"anthropic":{"models":{"claude-sonnet-5":{"timeout":42}}}})");

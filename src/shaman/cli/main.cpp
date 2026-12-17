@@ -178,6 +178,9 @@ int main(int argc, char** argv) {
   auto& a = **app;
 
   std::signal(SIGINT, on_sigint);
+#ifdef SIGPIPE
+  std::signal(SIGPIPE, SIG_IGN);  // a closed pipe (editor/ACP client gone, `| head`) is a write error, not death
+#endif
 
   if (interactive) {
     // Anything that isn't a subcommand is an opening message: `shaman fix the tests`.

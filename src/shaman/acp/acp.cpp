@@ -1,6 +1,8 @@
 #include "shaman/acp/acp.hpp"
 
+#include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -34,6 +36,8 @@ struct Session {
   cli::App* app = nullptr;
   std::unique_ptr<session::Runner> runner;
   std::atomic<bool> cancel{false};
+  std::atomic<long> issued{0};     // prompts received so far
+  std::atomic<long> cancelled{0};  // session/cancel stops every prompt issued before it, queued ones too
   std::mutex busy;
 };
 
@@ -69,7 +73,7 @@ class Agent {
   }
 
   // Agent -> client request; blocks the calling (worker) thread for the answer.
-  Json request(const std::string& method, const Json& params) {
+  Json request(const std::string& method, const Json& params, const std::atomic<bool>* cancel = nullptr) {
     int id;
     {
       std::lock_guard lock(req_mu_);
@@ -78,7 +82,8 @@ class Agent {
     }
     send({{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}});
     std::unique_lock lock(req_mu_);
-    req_cv_.wait_for(lock, 30min, [&] { return responses_[id].has_value(); });
+    // Also wake on session/cancel and on EOF: a client that is gone or cancelled never answers.
+    req_cv_.wait_for(lock, 30min, [&] { return responses_[id].has_value() || closed_ || (cancel && *cancel); });
     auto r = responses_[id].value_or(Json());
     responses_.erase(id);
     return r;
@@ -96,13 +101,27 @@ class Agent {
       log::debug(log::Cat::session, "acp <- {}", line.substr(0, 300));
       if (!msg.contains("method") && msg.contains("id")) {  // response to our request
         std::lock_guard lock(req_mu_);
-        if (msg["id"].is_number_integer()) responses_[msg["id"].get<int>()] = msg.value("result", msg.value("error", Json()));
+        // An error response counts as no answer (null), never as a result.
+        if (msg["id"].is_number_integer()) responses_[msg["id"].get<int>()] = msg.contains("error") ? Json() : msg.value("result", Json());
         req_cv_.notify_all();
         continue;
       }
-      handle(msg);
+      if (!msg.is_object()) continue;
+      try {
+        handle(msg);
+      } catch (const std::exception& e) {  // malformed params must not take the agent down
+        if (msg.contains("id")) error(msg["id"], -32602, std::string("invalid params: ") + e.what());
+      }
+      reap();
     }
-    for (auto& t : workers_) t.join();
+    // Input closed: let prompts finish (scripted `printf ... | shaman acp` relies on that), but nobody is
+    // left to answer permission requests, so release them as rejections instead of waiting 30 minutes.
+    {
+      std::lock_guard lock(req_mu_);
+      closed_ = true;
+    }
+    req_cv_.notify_all();
+    for (auto& w : workers_) w.thread.join();
     return 0;
   }
 
@@ -132,13 +151,20 @@ class Agent {
   }
 
   permission::Reply ask(const std::string& sid, const permission::Request& r) {
+    const std::atomic<bool>* cancel = nullptr;
+    {
+      std::lock_guard lock(sess_mu_);
+      if (auto it = sessions_.find(sid); it != sessions_.end()) cancel = &it->second->cancel;
+    }
     auto res = request("session/request_permission",
                        {{"sessionId", sid},
                         {"toolCall", {{"toolCallId", "perm_" + r.permission}, {"title", r.title}, {"kind", tool_kind(r.permission)},
                                       {"status", "pending"}, {"rawInput", {{"subject", r.subject}}}}},
                         {"options", {{{"optionId", "once"}, {"kind", "allow_once"}, {"name", "Allow once"}},
                                      {{"optionId", "always"}, {"kind", "allow_always"}, {"name", "Always allow"}},
-                                     {{"optionId", "reject"}, {"kind", "reject_once"}, {"name", "Reject"}}}}});
+                                     {{"optionId", "reject"}, {"kind", "reject_once"}, {"name", "Reject"}}}}},
+                       cancel);
+    if (!res.is_object()) return permission::Reply::reject;
     auto outcome = res.value("outcome", Json::object());
     auto option = outcome.value("optionId", "");
     if (outcome.value("outcome", "") != "selected") return permission::Reply::reject;
@@ -218,7 +244,12 @@ class Agent {
     }
     if (method == "session/cancel") {
       std::lock_guard lock(sess_mu_);
-      if (auto it = sessions_.find(params.value("sessionId", "")); it != sessions_.end()) it->second->cancel = true;
+      if (auto it = sessions_.find(params.value("sessionId", "")); it != sessions_.end()) {
+        it->second->cancelled = it->second->issued.load();
+        it->second->cancel = true;
+      }
+      std::lock_guard rl(req_mu_);  // wake a permission request this session is waiting on
+      req_cv_.notify_all();
       return;
     }
     if (method == "session/set_mode") {
@@ -226,6 +257,9 @@ class Agent {
       std::lock_guard lock(sess_mu_);
       auto it = sessions_.find(sid);
       if (it == sessions_.end()) return error(id, -32602, "unknown session");
+      auto mode = params.value("modeId", "");
+      auto* a = it->second->app->agents->find(mode);
+      if (!a || a->mode == agent::Mode::subagent) return error(id, -32602, "unknown mode: " + mode);
       auto info = it->second->app->store->get(sid);
       if (info) {
         info->agent = params.value("modeId", info->agent);
@@ -261,9 +295,16 @@ class Agent {
         files.push_back(path.string());
       }
     }
-    workers_.emplace_back([this, id, s, text, files] {
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    long gen = ++s->issued;
+    workers_.push_back({std::thread([this, id, s, text, files, done, gen] {
+      struct Mark {
+        std::atomic<bool>& d;
+        ~Mark() { d = true; }
+      } mark{*done};
       std::lock_guard busy(s->busy);
-      s->cancel = false;
+      s->cancel = s->cancelled >= gen;
+      if (s->cancel) return reply(id, {{"stopReason", "cancelled"}});
       auto info = s->app->store->get(s->id);
       if (!info) return error(id, -32603, info.error().message);
       Updates ev(*this, s->id);
@@ -274,6 +315,15 @@ class Agent {
         update(s->id, {{"sessionUpdate", "agent_message_chunk"}, {"content", {{"type", "text"}, {"text", "\n\nError: " + r.error().message}}}});
       }
       reply(id, {{"stopReason", s->cancel ? "cancelled" : "end_turn"}});
+    }), done});
+  }
+
+  // Join finished prompt threads so a long editor session doesn't pile them up.
+  void reap() {
+    std::erase_if(workers_, [](Worker& w) {
+      if (!*w.done) return false;
+      w.thread.join();
+      return true;
     });
   }
 
@@ -304,7 +354,12 @@ class Agent {
   std::map<int, std::optional<Json>> responses_;
   std::map<std::string, std::unique_ptr<cli::App>> apps_;
   std::map<std::string, std::unique_ptr<Session>> sessions_;
-  std::vector<std::thread> workers_;
+  struct Worker {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  std::vector<Worker> workers_;  // touched only by the reader thread
+  bool closed_ = false;          // stdin hit EOF (guarded by req_mu_)
 
   friend class Updates;
 };

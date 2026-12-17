@@ -399,6 +399,14 @@ check "acp prompt"           '"stopReason":"end_turn"'    bash -c "printf '%s\n'
   \"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":2,\\\"method\\\":\\\"session/load\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"\$sid\\\",\\\"cwd\\\":\\\"$project\\\",\\\"mcpServers\\\":[]}}\" \
   \"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":3,\\\"method\\\":\\\"session/prompt\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"\$sid\\\",\\\"prompt\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"hello acp\\\"}]}}\" \
   | '$shaman' acp"
+acp_load="{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/load\",\"params\":{\"sessionId\":\"$(grep -o 'ses_[0-9a-f]*' "$tmp/acp1.out" | head -1)\",\"cwd\":\"$project\",\"mcpServers\":[]}}"
+check "acp survives bad params" '"protocolVersion"'        bash -c "printf '%s\n' \
+  '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/new\",\"params\":{\"cwd\":\"$project\",\"mcpServers\":[5]}}' \
+  '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1}}' | '$shaman' acp"
+check "acp rejects unknown mode" "unknown mode"            bash -c "printf '%s\n' '$acp_load' \
+  '{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/set_mode\",\"params\":{\"sessionId\":\"$(grep -o 'ses_[0-9a-f]*' "$tmp/acp1.out" | head -1)\",\"modeId\":\"nope\"}}' | '$shaman' acp"
+check "acp eof releases permission wait" '"stopReason":"end_turn"' timeout 60 bash -c "printf '%s\n' '$acp_load' \
+  '{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"$(grep -o 'ses_[0-9a-f]*' "$tmp/acp1.out" | head -1)\",\"prompt\":[{\"type\":\"text\",\"text\":\"call write {\\\"filePath\\\":\\\"acp.txt\\\",\\\"content\\\":\\\"x\\\"}\"}]}}' | '$shaman' acp"
 check "mcp serve"            "the answer is 42"           bash -c "printf '%s\n' \
   '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}' \
   '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}' \

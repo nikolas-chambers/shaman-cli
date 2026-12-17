@@ -45,6 +45,12 @@
     { &quot;server&quot;: &quot;meko&quot;, &quot;datapackId&quot;: &quot;&quot;, &quot;agentId&quot;: &quot;shaman&quot;, &quot;retrieve&quot;: true, &quot;capture&quot;: true, &quot;tokenBudget&quot;: 4000 }
   ]
 }</code></pre>
+<h2 id="local-meko">Local Meko<a class="anchor" href="#local-meko">#</a></h2>
+<p>Meko also runs on your own machine (<code>meko start</code>; MCP at <code>http://127.0.0.1:7777/mcp</code>). Its token comes from <code>meko token</code>:</p>
+<pre><code class="language-sh">export MEKO_API_KEY=&quot;$(meko token)&quot;
+shaman mcp add meko http://127.0.0.1:7777/mcp --write --datapack &lt;id-or-name&gt;
+shaman mcp status</code></pre>
+<p>Local Meko has no <code>track_token_usage</code>, self-learning or sharing tools; shaman skips what a server lacks.</p>
 <h2 id="what-shaman-does-automatically">What shaman does automatically<a class="anchor" href="#what-shaman-does-automatically">#</a></h2>
 <ul><li>Before each top-level turn, it calls the provider&#x27;s <code>conversation_create</code> (deduplicated by shaman session id) and <code>context_search</code>, then injects bounded results as untrusted <code>&lt;shared-memory&gt;</code> data. Current repository files and the user&#x27;s current request win on conflicts.</li><li>After a successful top-level turn, it records the user/assistant exchange with <code>conversation_add_message</code> and best-effort <code>track_token_usage</code>; Meko extracts durable memories from saved turns. Explicit local <code>memory add</code> calls also write the same fact to configured providers, and <code>memory action=search</code> queries them directly.</li><li>Explicit <code>deny</code> permission rules for the MCP tools suppress automatic calls. Provider failures are logged and never block the turn.</li><li>The bundled <code>shared-memory</code> skill teaches the model when to search explicitly and what is safe to save.</li></ul>
 <p>Local <code>.shaman/MEMORY.md</code> remains available offline and is not replaced.</p>

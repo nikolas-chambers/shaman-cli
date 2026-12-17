@@ -27,7 +27,7 @@
 <pre><code class="language-jsonc">{
   &quot;model&quot;: &quot;opencode/big-pickle&quot;,           // provider/model; default: picked from providers with a key ($SHAMAN_MODEL also works)
   &quot;default_agent&quot;: &quot;build&quot;,
-  &quot;free_fallback&quot;: true,                    // rate-limited no-cost model -&gt; the next one
+  &quot;free_fallback&quot;: true,                    // rate-limited or too-large no-cost model -&gt; the next one
   &quot;deferTools&quot;: false,                      // send tool-name stubs + tool_search instead of every full JSON schema
   &quot;toolRouting&quot;: &quot;soft&quot;,                    // soft per-request toolsets: bundle-matched pack tools full, others stubbed (still loadable via tool_search)
   &quot;snapshot&quot;: true,                         // git-backed /undo of file changes

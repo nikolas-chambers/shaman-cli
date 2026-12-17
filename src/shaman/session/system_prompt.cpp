@@ -57,7 +57,7 @@ std::string system_prompt(const agent::Agent& agent, const Config& config, const
     auto rel = start.lexically_relative(root);
     auto cur = root;
     chain.push_back(cur);
-    for (auto& part : rel) {
+    for (const auto& part : rel) {  // libc++ path iterators yield temporaries
       if (part.empty() || part == ".") continue;
       cur /= part;
       chain.push_back(cur);

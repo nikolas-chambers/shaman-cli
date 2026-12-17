@@ -156,6 +156,11 @@ class Ui {
     std::lock_guard lock(mu_);
     shown_model_ = m;
   }
+  // What the status bar says shaman is doing: "thinking", "writing", "running bash".
+  void set_activity(std::string a) {
+    std::lock_guard lock(mu_);
+    activity_ = std::move(a);
+  }
 
  private:
   // ---- session ----
@@ -364,6 +369,7 @@ class Ui {
     busy_ = true;
     cancel_ = false;
     turn_start_ = std::chrono::steady_clock::now();
+    activity_ = "thinking";
     worker_ = std::thread([this, text, po] {
       auto info = session_;
       auto t0 = std::chrono::steady_clock::now();
@@ -1183,7 +1189,7 @@ class Ui {
     static const char* ascii_spinner[] = {"|", "/", "-", "\\"};
     std::string spin = unicode() ? spinner[spin_ % 10] : ascii_spinner[spin_ % 4];
     auto secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - turn_start_).count();
-    std::string status = busy_ ? std::format(" {}{} working {}s ", theme().accent, spin, secs) + theme().accent + "(esc to stop)" + R
+    std::string status = busy_ ? std::format(" {}{} {} {}s ", theme().accent, spin, activity_, secs) + theme().accent + "(esc to stop)" + R
                                : std::format(" {}enter send{}shift-tab mode{}ctrl-p commands{}", DIM, dot, dot, R);
     if (auto m = mode_label(); !m.empty()) status = std::format(" {}{}{}{}", theme().accent, m, R, status);
     if (auto e = runner_->effort(); !e.empty()) status += std::format("{}{}effort {}{}", DIM, dot, e, R);
@@ -1387,15 +1393,25 @@ class Ui {
   std::chrono::steady_clock::time_point turn_start_;
   std::atomic<bool> busy_{false}, cancel_{false};
   unsigned spin_ = 0;
+  std::string activity_ = "thinking";
   std::thread worker_;
 
   friend class Bridge;
 };
 
-void Bridge::text(std::string_view t) { ui_.append_text(Block::assistant, t); }
-void Bridge::reasoning(std::string_view t) { ui_.append_text(Block::reasoning, t); }
-void Bridge::tool_start(const llm::ToolCallPart&) {}
-void Bridge::tool_end(const llm::ToolCallPart&, const tool::Output& o) { ui_.add_block({Block::tool, o.title, o.text, o.is_error, o.diff}); }
+void Bridge::text(std::string_view t) {
+  ui_.set_activity("writing");
+  ui_.append_text(Block::assistant, t);
+}
+void Bridge::reasoning(std::string_view t) {
+  ui_.set_activity("thinking");
+  ui_.append_text(Block::reasoning, t);
+}
+void Bridge::tool_start(const llm::ToolCallPart& c) { ui_.set_activity("running " + c.name); }
+void Bridge::tool_end(const llm::ToolCallPart&, const tool::Output& o) {
+  ui_.set_activity("thinking");
+  ui_.add_block({Block::tool, o.title, o.text, o.is_error, o.diff});
+}
 void Bridge::step_end(int, const llm::Usage&, const std::string& model) { ui_.set_model(model); }
 void Bridge::notice(std::string_view n) { ui_.add_block({Block::notice, std::string(n)}); }
 

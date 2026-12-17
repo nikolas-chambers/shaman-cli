@@ -391,8 +391,19 @@ int cmd_mcp(App& app, const Args& args) {
       if (!client) return std::cerr << "Meko verification failed; config not written: " << client.error().message << "\n", 1;
       if (auto tools = (*client)->list_tools(); !tools)
         return std::cerr << "Meko verification failed; config not written: " << tools.error().message << "\n", 1;
+      // Meko ties every call to a conversation (local Meko rejects datapack_list without one),
+      // so open a setup conversation first. Its id is passed along; a server that doesn't need it ignores it.
+      Json list_args = Json::object();
+      if (auto conv = (*client)->call_tool("conversation_create",
+                                           {{"agent_id", "shaman"}, {"session_id", "shaman-mcp-setup"}, {"title", "shaman mcp add"}});
+          conv && conv->is_object() && conv->contains("id") && (*conv)["id"].is_string())
+        list_args["conversation_id"] = (*conv)["id"];
       std::vector<std::pair<std::string, std::string>> packs;
-      if (auto listed = (*client)->call_tool("datapack_list", Json::object()); listed) {
+      std::string list_error;
+      if (auto listed = (*client)->call_tool("datapack_list", list_args); listed) {
+        // Meko reports some errors as a normal result: {"error": "...", "detail": "..."}.
+        if (listed->is_object() && listed->contains("error"))
+          list_error = listed->value("detail", listed->value("error", std::string()));
         Json arr = listed->is_array() ? *listed
                    : listed->contains("datapacks") && (*listed)["datapacks"].is_array() ? (*listed)["datapacks"] : Json::array();
         for (auto& item : arr) {
@@ -415,6 +426,7 @@ int cmd_mcp(App& app, const Args& args) {
       } else if (packs.size() == 1) {
         selected = packs[0].first;
       } else if (packs.empty()) {
+        if (!list_error.empty()) return std::cerr << "Meko datapack_list failed: " << list_error << "\n", 1;
         return std::cerr << "no datapacks visible; create one in Meko, then re-run\n", 1;
       } else {
 #ifdef _WIN32
@@ -560,7 +572,7 @@ int cmd_mcp(App& app, const Args& args) {
     return 0;
   }
   if (sub == "serve") return mcp::serve(app.config, app.root, app.tools, args.has("yolo"));
-  if (sub == "list" || sub == "ls") {
+  if (sub == "list" || sub == "ls" || sub == "status") {
     if (app.config.mcp.empty()) std::cout << "no MCP servers configured (see README: Config)\n";
     for (auto& [name, cfg] : app.config.mcp) {
       std::string where = cfg.type == "remote" ? cfg.url : str::join(cfg.command, " ");

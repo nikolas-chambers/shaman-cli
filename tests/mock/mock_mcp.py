@@ -48,9 +48,11 @@ def record(tool, args):
 
 
 def meko_reply(msg_id, payload):
+    # Real Meko JSON-encodes the payload inside structuredContent.result (a string, not an object).
+    text = json.dumps(payload)
     return {"jsonrpc": "2.0", "id": msg_id,
-            "result": {"content": [{"type": "text", "text": json.dumps(payload)}],
-                       "structuredContent": {"result": payload}}}
+            "result": {"content": [{"type": "text", "text": text}],
+                       "structuredContent": {"result": text}}}
 
 
 def handle(msg):
@@ -82,6 +84,10 @@ def handle(msg):
             if name == "track_token_usage":
                 return meko_reply(msg["id"], {"status": "accepted", "conversation_id": args.get("conversation_id", "")})
             if name == "datapack_list":
+                # Local Meko rejects calls without a conversation, as a normal (non-isError) result.
+                if not args.get("conversation_id"):
+                    return meko_reply(msg["id"], {"error": "conversation_id_required",
+                                                  "detail": "Pass conversation_id from the stored chat (conversation_create / add_message)."})
                 return meko_reply(msg["id"], [{"datapack_id": "dp-test", "datapack_name": "default"}])
             return {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": "unknown tool"}}
         if name == "echo":

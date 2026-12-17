@@ -54,6 +54,20 @@ Equivalent manual config:
 }
 ```
 
+## Local Meko
+
+Meko also runs on your own machine (`meko start`; MCP at `http://127.0.0.1:7777/mcp`).
+Its token comes from `meko token`:
+
+```sh
+export MEKO_API_KEY="$(meko token)"
+shaman mcp add meko http://127.0.0.1:7777/mcp --write --datapack <id-or-name>
+shaman mcp status
+```
+
+Local Meko has no `track_token_usage`, self-learning or sharing tools; shaman skips what a
+server lacks.
+
 ## What shaman does automatically
 
 - Before each top-level turn, it calls the provider's

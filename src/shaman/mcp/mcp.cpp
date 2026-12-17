@@ -218,7 +218,21 @@ Result<Json> Client::call_tool(const std::string& name, const Json& arguments) {
   }
   if (r->contains("structuredContent")) {
     auto sc = (*r)["structuredContent"];
-    if (sc.is_object() && sc.contains("result")) return sc["result"];
+    if (sc.is_object() && sc.contains("result")) {
+      // Some servers (Meko) wrap the payload as a JSON-encoded string: {"result": "{\"id\":...}"}.
+      // Decode it so callers get the object/array, not the raw string.
+      auto res = sc["result"];
+      if (res.is_string()) {
+        auto s = str::trim(res.get<std::string>());
+        if (!s.empty() && (s.front() == '{' || s.front() == '[')) {
+          try {
+            return Json::parse(s);
+          } catch (...) {
+          }
+        }
+      }
+      return res;
+    }
     return sc;
   }
   auto trimmed = str::trim(text);

@@ -35,7 +35,7 @@ browser; `shaman-desktop` embeds it in a native window.
 A turn keeps running if its client disconnects: to resume, subscribe to `/event`, then check `busy` on
 `/session/:id` (if false, the turn ended; reload `/session/:id/message`). Streams send a `: ping` comment every 15 s while a turn runs. Idle connections close after 60 s, and
 at most 256 connections are served at once (the rest get `503`). Stream events (each `data:` is JSON with a `session` field): `text`, `reasoning`, `tool_start`, `tool_end` (with a
-unified `diff` for file edits), `step`,
+unified `diff` for file edits and `images` the tool produced or read), `step`,
 `notice`, `permission` (answer via `/permission/:id`), `question` (`{id, question, options, multiple}`, answer via
 `/question/:id`), `done` (with the session's `agent` and `mode`, which plan approval can change), `error`.
 

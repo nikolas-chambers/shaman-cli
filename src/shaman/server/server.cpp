@@ -121,6 +121,7 @@ class StreamEvents final : public session::Events {
   void tool_end(const llm::ToolCallPart& c, const tool::Output& o) override {
     Json j = {{"id", c.id}, {"name", c.name}, {"title", o.title}, {"is_error", o.is_error}, {"output", o.text}};
     if (!o.diff.empty()) j["diff"] = o.diff;
+    for (auto& i : o.images) j["images"].push_back({{"media_type", i.media_type}, {"data", i.data}});  // as in saved history
     emit("tool_end", j);
   }
   void step_end(int step, const llm::Usage& u, const std::string& model) override {

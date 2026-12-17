@@ -21,7 +21,6 @@
 #include "shaman/session/redact.hpp"
 #include "shaman/session/snapshot.hpp"
 #include "shaman/session/system_prompt.hpp"
-#include "shaman/skill/skill.hpp"
 
 namespace shaman::session {
 
@@ -51,9 +50,9 @@ bool parallel_safe(const std::string& name) {
   return safe.contains(name);
 }
 
-// Per-request tool routing. Tool schemas are re-sent on every step, so only the core coding tools always go
-// out; the others go when the request calls for their bundle, and the rest are listed by name in tool_search,
-// which loads them on demand.
+// Per-request tool routing, as Claude Code does it: tool schemas are re-sent on every step, so the core tools
+// always go out and the other built-ins are listed by name in tool_search, which loads them on demand. Plugin and
+// MCP pack tools are also sent when the request is about their subject (browser, database, ...).
 enum class ToolBundle { core, web, jobs, delegate, notebook, code, plan, extra, browser, database, security, docs, github,
                         memory, observability, unknown };
 
@@ -81,13 +80,14 @@ ToolBundle tool_bundle(const llm::ToolSpec& spec) {
   static const std::map<std::string, ToolBundle> builtin = {
       {"read", ToolBundle::core}, {"write", ToolBundle::core}, {"edit", ToolBundle::core}, {"bash", ToolBundle::core},
       {"glob", ToolBundle::core}, {"grep", ToolBundle::core}, {"list", ToolBundle::core}, {"plan_exit", ToolBundle::core},
+      {"task", ToolBundle::core}, {"skill", ToolBundle::core},
       {"webfetch", ToolBundle::web}, {"websearch", ToolBundle::web}, {"http", ToolBundle::web},
       {"bash_output", ToolBundle::jobs}, {"bash_input", ToolBundle::jobs}, {"bash_kill", ToolBundle::jobs},
-      {"task", ToolBundle::delegate}, {"task_output", ToolBundle::delegate},
+      {"task_output", ToolBundle::delegate},
       {"notebook_edit", ToolBundle::notebook}, {"symbols", ToolBundle::code}, {"lsp", ToolBundle::code},
       {"todowrite", ToolBundle::plan}, {"todoread", ToolBundle::plan}, {"memory", ToolBundle::memory},
       {"multiedit", ToolBundle::extra}, {"apply_patch", ToolBundle::extra}, {"batch", ToolBundle::extra},
-      {"question", ToolBundle::extra}, {"skill", ToolBundle::extra}, {"mcp_resources", ToolBundle::extra}};
+      {"question", ToolBundle::extra}, {"mcp_resources", ToolBundle::extra}};
   if (auto it = builtin.find(spec.name); it != builtin.end()) return it->second;
   auto name = str::lower(spec.name);
   auto desc = str::lower(spec.description);
@@ -120,12 +120,6 @@ std::set<std::string> bundles_for_prompt(std::string_view text) {
     return false;
   };
   std::set<std::string> out;
-  if (has({"http://", "https://", "search the web", "web search", "look up", "google", "latest version", "online"})) out.insert("web");
-  if (has({"background", "dev server", "start the server", "run the server", "watch mode"})) out.insert("jobs");
-  if (has({"subagent", "sub-agent", "in parallel", "delegate"})) out.insert("delegate");
-  if (has({".ipynb", "notebook"})) out.insert("notebook");
-  if (has({"refactor", "rename", "references", "definition", "call sites", "callers"})) out.insert("code");
-  if (text.size() > 1500 || has({"todo", "step by step", "plan "})) out.insert("plan");
   if (has({"browser", "playwright", "chrome", "screenshot", "webpage", "website", "frontend", "web app", "localhost",
            ".tsx", ".jsx", ".html", ".css"}))
     out.insert("browser");
@@ -377,8 +371,10 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
     }
     auto provider = model.connect();
     ++tried;
-    for (int attempt = 0; attempt < 3; ++attempt) {
+    // Rate limits are waited out like the leading CLIs do: up to 6 tries with backoff for a 429, 3 for other errors.
+    for (int attempt = 0; attempt < 6; ++attempt) {
       if (s_.cancel && s_.cancel->load()) return fail("cancelled");
+      if (attempt >= 3 && last.code != 429) break;
       bool credit_retry = retry_for_credit;
       retry_for_credit = false;
       if (credit_retry) {  // a refreshed budget is in hand; retry immediately with a smaller cap
@@ -386,7 +382,7 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
         if (attempt > 1) break;
         pause(std::chrono::milliseconds(500));
       } else if (attempt > 0 && last.message != "empty response from model" && last.message != "request compacted") {
-        int seconds = (last.code == 429 && last.retry_after_s > 0) ? last.retry_after_s : (1 << attempt);
+        int seconds = last.code != 429 ? (1 << attempt) : last.retry_after_s > 0 ? last.retry_after_s : std::min(30, 2 << attempt);
         if (seconds > 30) {  // honour long retry-after by moving on, not by blocking the user for minutes
           events.notice(std::format("rate limited for {}s; trying another model", seconds));
           break;
@@ -430,6 +426,12 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
         req.messages.push_back(Message::user("(Your previous reply was empty. Continue with the task, using tools as needed.)"));
       if (s_.usage) {
         auto check = s_.usage->check(model.ref(), model.model.limits, request_tokens(req));
+        for (int waits = 0; !check.allowed && check.wait_s <= 60 && waits < 3; ++waits) {  // per-minute limit: pace, don't fail
+          events.notice(std::format("{}; waiting {}s", check.reason, check.wait_s));
+          pause(std::chrono::seconds(std::max(1, check.wait_s)));
+          if (s_.cancel && s_.cancel->load()) return fail("cancelled");
+          check = s_.usage->check(model.ref(), model.model.limits, request_tokens(req));
+        }
         if (!check.allowed) {
           events.notice(std::format("{} (free again in {}s); trying another model", check.reason, check.wait_s));
           last = Error{check.reason, 429, true, check.wait_s};
@@ -717,6 +719,9 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   last_session_ = session;
   auto model = pick_model(session, *agent, opts.model);
   if (!model) return std::unexpected(model.error());
+  if (s_.config->tuned_only && !model->model.tuned && !model->provider.keyless)
+    events.notice(model->ref() + " is not tuned for shaman yet, so it may waste tokens or fail" +
+                  (s_.providers->best_tuned() ? "; tuned: " + *s_.providers->best_tuned() + " (shaman models)" : ""));
 
   auto history = s_.store->messages(session.id);
   if (!history) return std::unexpected(history.error());
@@ -831,11 +836,6 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     for (auto& spec : offered) {
       auto bundle = tool_bundle(spec);
       bool asked = model->model.tools.is_object() && model->model.tools.contains(spec.name);  // named in the model's settings
-      if (routing && spec.name == "skill") {
-        auto wanted = skill::matching(skill::discover(s_.root), memory_query + "\n" + text);
-        if (!wanted.empty()) spec.description = wanted;
-        asked |= !wanted.empty();
-      }
       if (routing && loaded_tools_.contains(spec.name)) loaded.push_back(spec);
       else if (routing ? asked || bundle == ToolBundle::core || active_bundles.contains(bundle_name(bundle)) ||
                              (bundle == ToolBundle::unknown && unknown <= kFewTools) ||

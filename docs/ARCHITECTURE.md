@@ -34,9 +34,12 @@ apps/        main.cpp (shaman), desktop.cpp (shaman-desktop)
 
 1. `cli` builds an `App` (config, providers, agents, tools, MCP, session store) and a `Runner`.
 2. `Runner::prompt` snapshots the worktree, appends the user message to the session, and builds a
-   `ChatRequest`: the system prompt (`session/system_prompt`), the history and the agent's enabled tools.
+   `ChatRequest`: the system prompt (`session/system_prompt`), the history and the agent's core tools; other tools
+   are listed in `tool_search` and sent once loaded. Model settings come from the built-in catalog, then plugins,
+   then `provider/tuned.json` (built in), then user config.
 3. The resolved `Provider` streams `StreamEvent`s (text, reasoning, whole tool calls, usage, finish).
-   Retryable failures back off, then walk the free-model fallback chain; a minute's limit stops it, but never
+   Per-minute rate limits are waited out; a 429 is retried up to 6 times with backoff (honouring `retry-after`),
+   other retryable failures 3 times. Then, with `free_fallback` on, the free-model fallback chain is walked; a minute's limit stops it, but never
    before the first switch, since an overloaded model can be slow to fail. A request too large for a model
    (HTTP 413, or a 400 saying the context is too long) is shrunk once (old tool outputs and long older texts
    cut) and retried; if it still does not fit, the next model is tried, widening to free models when

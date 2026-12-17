@@ -218,6 +218,7 @@ Result<Config> Config::from_json(const Json& j) {
     c.default_agent = j.value("default_agent", c.default_agent);
     c.free_fallback = j.value("free_fallback", c.free_fallback);
     c.defer_tools = j.value("deferTools", c.defer_tools);
+    c.tuned_only = j.value("tunedOnly", c.tuned_only);
     if (j.contains("toolRouting")) {
       auto& tr = j["toolRouting"];
       if (tr.is_string()) c.tool_routing = tr.get<std::string>();

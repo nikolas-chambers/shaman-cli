@@ -59,6 +59,7 @@ struct Config {
   std::string model;        // "provider/model"; empty picks the best free model
   std::string default_agent = "build";
   bool free_fallback = false;  // opt-in: on rate limits, hop to the next free model
+  bool tuned_only = true;    // list and pick only models tuned for shaman (tuned.json); others still work by name
   bool defer_tools = false;   // send tool stubs + tool_search instead of every full schema
   std::string tool_routing = "soft";   // "off" = all enabled tools full (or deferTools stubs); "soft" = bundle-matched tools full, others stubbed
   bool snapshot = true;       // git-backed undo of file changes

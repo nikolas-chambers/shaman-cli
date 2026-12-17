@@ -81,7 +81,7 @@ check "session archive"      "archived"                   bash -c "id=\$($shaman
 check "session search"       "again"                      "$shaman" search again
 check "trace written"        "trace ok"                   bash -c "'$shaman' run --trace '$tmp/t.jsonl' hi >/dev/null && grep -q tool_call '$tmp/t.jsonl' || grep -q '\"kind\":\"request\"' '$tmp/t.jsonl' && echo 'trace ok'"
 check "debug categories"     "provider"                   "$shaman" --debug=provider run hi
-check "models refresh"       "claude-sonnet-5"           "$shaman" models --refresh
+check "models refresh"       "claude-sonnet-5"           env SHAMAN_CONFIG_CONTENT='{"tunedOnly":false}' "$shaman" models --refresh
 check "plan agent no edits"  '"write"'                    "$shaman" debug agents
 check "undo restores file"   "undo ok"                    bash -c "
   echo original > u.txt
@@ -209,8 +209,8 @@ check "plugin bundle remove" "removed demo"               "$shaman" plugin remov
 check "context tree plugin"  "notes.txt"                  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/context-tree/context_tree.py"]}' "$shaman" run --yolo 'seq [{"tool":"read","input":{"filePath":"notes.txt"}},{"tool":"context_tree_status","input":{}}]'
 check "model db plugin"      "curated models"             env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_status {}'
 check "model db search"      "anthropic/claude-sonnet-5"  env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/packs/model-db/model_db.py"]}' "$shaman" run --yolo 'call model_db_search {"query":"sonnet"}'
-check "plugin enrichment adds model" "anthropic/claude-enriched-1" env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
-check "plugin enrichment sets cost" '$3.25/$10'            env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
+check "plugin enrichment adds model" "anthropic/claude-enriched-1" env SHAMAN_CONFIG_CONTENT='{"tunedOnly":false,"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
+check "plugin enrichment sets cost" '$3.25/$10'            env SHAMAN_CONFIG_CONTENT='{"tunedOnly":false,"plugin":["'"$repo"'/tests/mock/enrich_plugin.py"]}' "$shaman" models --all
 check "plugin gate fails closed" "could not check this call" env SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/slow_gate.py"]}' "$shaman" run --yolo 'call read {"filePath":"notes.txt"}'
 check "plugin gate policy ignore" "the answer is 42"       env GATE_POLICY=ignore SHAMAN_CONFIG_CONTENT='{"plugin":["'"$repo"'/tests/mock/slow_gate.py"]}' "$shaman" run --yolo 'call read {"filePath":"notes.txt"}'
 check "lsp after write"      "LSP errors in bad.mock"     "$shaman" run --yolo 'call write {"filePath":"bad.mock","content":"ok\nERROR here\n"}'
@@ -287,11 +287,12 @@ print('yes' if eval(sys.argv[1]) else 'no: ' + ' '.join(tools))" "$1"
 }
 # Tool schemas are re-sent every step: by default only the core tools go out, the rest are one lookup away.
 "$shaman" run hello >/dev/null 2>&1
-check "only core tools by default" "yes" last_tools "set(tools) == {'read','write','edit','bash','glob','grep','list','tool_search'} and 'webfetch' in tools['tool_search']['description'] and len(json.dumps(tools)) < 6000"
-"$shaman" run "summarise https://example.com" >/dev/null 2>&1
-check "tools follow the request" "yes" last_tools "'webfetch' in tools and 'notebook_edit' not in tools"
-"$shaman" run "use the demo skill" >/dev/null 2>&1
-check "matching skill is offered" "yes" last_tools "'demo: demo skill' in tools['skill']['description']"
+check "only core tools by default" "yes" last_tools "set(tools) == {'read','write','edit','bash','glob','grep','list','task','skill','tool_search'} and 'webfetch' in tools['tool_search']['description'] and len(json.dumps(tools)) < 15000"
+check "every skill listed in one line" "yes" last_tools "'- demo: demo skill' in tools['skill']['description']"
+# Only models tuned for shaman are listed by default; the rest still work by name, with a notice.
+check "tuned only by default"   "not tuned for shaman"   "$shaman" models
+check "tunedOnly false lists all" "big-pickle"           env SHAMAN_CONFIG_CONTENT='{"tunedOnly":false}' "$shaman" models
+check "untuned model notice"    "is not tuned for shaman" bash -c "'$shaman' run hello 2>&1"
 env SHAMAN_CONFIG_CONTENT='{"toolRouting":"off"}' "$shaman" run hello >/dev/null 2>&1
 check "tool routing can be off" "yes" last_tools "len(tools) > 20 and 'tool_search' not in tools"
 env SHAMAN_CONFIG_CONTENT="{\"mcp\":{\"playwright\":{\"command\":[\"python3\",\"$repo/tests/mock/mock_mcp.py\",\"--meko\"]}}}" "$shaman" run hello >/dev/null 2>&1
@@ -433,7 +434,7 @@ check "github install"       "Wrote .github/workflows/shaman.yml" "$shaman" gith
 check "serve --pair"         "token="                     bash -c "timeout 2 '$shaman' serve --pair --port 0 2>&1 | grep -E 'listening on http://0.0.0.0|/\?token=' | tail -1"
 check "update notice in /info" '"update":"v9.9.9"'         bash -c "env -u SHAMAN_NO_UPDATE_CHECK SHAMAN_UPDATE_API='$url' SHAMAN_HOME='$tmp/uphome' '$shaman' serve --port 0 > '$tmp/up.out' 2>&1 & p=\$!; for i in \$(seq 50); do grep -q 'listening on' '$tmp/up.out' 2>/dev/null && break; sleep 0.1; done; sleep 1; curl -s --noproxy '*' \$(awk '/listening on/ {print \$5}' '$tmp/up.out')/info; kill \$p"
 check "upgrade check"        "v9.9.9 is available"        env SHAMAN_UPDATE_API="$url" "$shaman" upgrade --check
-check "tui smoke"            "tui ok"                     python3 "$repo/tests/e2e/tui_smoke.py" "$shaman"
+check "tui smoke"            "tui ok"                     env SHAMAN_CONFIG_CONTENT='{"tunedOnly":false}' python3 "$repo/tests/e2e/tui_smoke.py" "$shaman"
 
 start_mock credit --remaining-credits 0.0005
 export SHAMAN_ZEN_URL="$url"
@@ -447,7 +448,7 @@ unset SHAMAN_CONFIG_CONTENT
 
 start_mock limited --rate-limit chat-test
 export SHAMAN_ZEN_URL="$url"
-export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
+export SHAMAN_CONFIG_CONTENT='{"tunedOnly":false,"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
 check "free fallback"        "switching to" "$shaman" run hi
 # Redirected output must show progress while the run is going, not all at once at the end.
 check "notices are live"     "retrying in"  bash -c "'$shaman' run hi >'$tmp/live.log' 2>&1 </dev/null & p=\$!; sleep 1.5; kill -0 \$p && cat '$tmp/live.log'; kill \$p"
@@ -457,9 +458,9 @@ check "fallback off by default" "stayed" bash -c "out=\$('$shaman' run hi 2>&1 <
 
 start_mock toolarge --too-large chat-test
 export SHAMAN_ZEN_URL="$url"
-export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
+export SHAMAN_CONFIG_CONTENT='{"tunedOnly":false,"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":true},"backup-test":{"free":true}}}}}'
 check "413 falls back"       "echo: hi"     "$shaman" run hi
-export SHAMAN_CONFIG_CONTENT='{"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
+export SHAMAN_CONFIG_CONTENT='{"tunedOnly":false,"free_fallback":true,"model":"opencode/chat-test","provider":{"opencode":{"models":{"chat-test":{"free":false},"backup-test":{"free":true}}}}}'
 check "413 widens to free"   "echo: hi"     "$shaman" run hi
 export SHAMAN_CONFIG_CONTENT='{"model":"opencode/chat-test"}'
 check "413 alone stays put"  "stayed"       bash -c "out=\$('$shaman' run hi 2>&1 </dev/null); case \$out in *'trying another'*) echo moved;; *'too large for this model'*) echo stayed;; esac"

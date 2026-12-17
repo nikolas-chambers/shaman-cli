@@ -113,11 +113,12 @@ std::optional<std::string> newer_version(bool enabled) {
   if (!enabled || (off && *off)) return std::nullopt;
   auto cache = paths::cache_dir() / "update-check.json";
   auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-  std::string latest;
+  std::string latest, skip;
   try {
     std::ifstream in(cache);
     if (in) {
       auto j = Json::parse(in);
+      skip = j.value("skip", "");
       if (now - j.value("checked", int64_t(0)) < 24 * 3600) latest = j.value("latest", "");
     }
   } catch (...) {}
@@ -137,13 +138,13 @@ std::optional<std::string> newer_version(bool enabled) {
     }
     std::error_code ec;
     fs::create_directories(cache.parent_path(), ec);
-    std::ofstream(cache) << Json{{"checked", now}, {"latest", latest}}.dump();  // also caches "none", so offline stays quiet
+    std::ofstream(cache) << Json{{"checked", now}, {"latest", latest}, {"skip", skip}}.dump();  // also caches "none", so offline stays quiet
   }
-  if (latest.empty() || compare_versions(latest, kVersion) <= 0) return std::nullopt;
+  if (latest.empty() || latest == skip || compare_versions(latest, kVersion) <= 0) return std::nullopt;
   return latest;
 }
 
-int upgrade(const std::string& version, bool check_only) {
+int upgrade(const std::string& version, bool check_only, std::ostream& out, std::ostream& err) {
   const char* repo_env = std::getenv("SHAMAN_UPDATE_REPO");
   std::string repo = repo_env && *repo_env ? repo_env : "nikolas-chambers/shaman-cli";
   const char* api_env = std::getenv("SHAMAN_UPDATE_API");  // test hook
@@ -153,17 +154,17 @@ int upgrade(const std::string& version, bool check_only) {
                             : std::format("{}/repos/{}/releases/tags/{}", api, repo, version.starts_with("v") ? version : "v" + version);
   req.headers = {{"Accept", "application/vnd.github+json"}};
   auto res = http::send(req);
-  if (!res) return std::cerr << "upgrade: " << res.error().message << "\n", 1;
-  if (res->status != 200) return std::cerr << "upgrade: no release found (HTTP " << res->status << ")\n", 1;
+  if (!res) return err << "upgrade: " << res.error().message << "\n", 1;
+  if (res->status != 200) return err << "upgrade: no release found (HTTP " << res->status << ")\n", 1;
   Json rel;
   try {
     rel = Json::parse(res->body);
   } catch (...) {
-    return std::cerr << "upgrade: unreadable release data from " << api << "\n", 1;
+    return err << "upgrade: unreadable release data from " << api << "\n", 1;
   }
   std::string tag = rel.value("tag_name", "");
-  if (version.empty() && compare_versions(tag, kVersion) <= 0) return std::cout << "shaman " << kVersion << " is up to date\n", 0;
-  if (check_only) return std::cout << "shaman " << tag << " is available (you have " << kVersion << "). Run `shaman upgrade`.\n", 0;
+  if (version.empty() && compare_versions(tag, kVersion) <= 0) return out << "shaman " << kVersion << " is up to date\n", 0;
+  if (check_only) return out << "shaman " << tag << " is available (you have " << kVersion << "). Run `shaman upgrade`.\n", 0;
 
   std::string url, digest, sums_url;
   for (auto& a : rel.value("assets", Json::array())) {
@@ -175,41 +176,41 @@ int upgrade(const std::string& version, bool check_only) {
       sums_url = a.value("browser_download_url", "");
     }
   }
-  if (url.empty()) return std::cerr << "upgrade: release " << tag << " has no " << asset_name() << "\n", 1;
+  if (url.empty()) return err << "upgrade: release " << tag << " has no " << asset_name() << "\n", 1;
   std::string expected;
   if (!digest.empty()) {
     auto value = digest.starts_with("sha256:") ? digest.substr(7) : digest;
     std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    if (!valid_sha256(value)) return std::cerr << "upgrade: malformed digest for " << asset_name() << "\n", 1;
+    if (!valid_sha256(value)) return err << "upgrade: malformed digest for " << asset_name() << "\n", 1;
     expected = value;
   }
   const char* allow_env = std::getenv("SHAMAN_ALLOW_UNVERIFIED_UPDATE");
   bool allow_unverified = allow_env && *allow_env && std::string(allow_env) != "0";
 
   auto self = paths::executable();  // portable installs keep shaman.ini and data/ beside it, untouched
-  if (self.empty()) return std::cerr << "upgrade: cannot locate the running binary\n", 1;
+  if (self.empty()) return err << "upgrade: cannot locate the running binary\n", 1;
   auto tmp = self;
   tmp += ".new";
-  std::cout << "Downloading " << tag << "...\n";
+  out << "Downloading " << tag << "...\n";
   auto dl = http::send({.url = url, .timeout_s = 600});
-  if (!dl || dl->status != 200 || dl->body.size() < 100'000) return std::cerr << "upgrade: download failed\n", 1;
+  if (!dl || dl->status != 200 || dl->body.size() < 100'000) return err << "upgrade: download failed\n", 1;
   if (expected.empty() && !sums_url.empty()) {
     if (auto sums = http::send({.url = sums_url, .timeout_s = 30}); sums && sums->status == 200)
       expected = checksum_for_asset(sums->body, asset_name());
   }
   auto actual = sha256_hex(dl->body);
   if (!expected.empty()) {
-    if (actual != expected) return std::cerr << "upgrade: checksum mismatch for " << asset_name() << " (expected " << expected << ", got " << actual << ")\n", 1;
-    std::cout << "verified sha256 " << actual.substr(0, 12) << "...\n";
+    if (actual != expected) return err << "upgrade: checksum mismatch for " << asset_name() << " (expected " << expected << ", got " << actual << ")\n", 1;
+    out << "verified sha256 " << actual.substr(0, 12) << "...\n";
   } else if (allow_unverified) {
-    std::cout << "warning: no checksum available; continuing unverified because SHAMAN_ALLOW_UNVERIFIED_UPDATE is set\n";
+    out << "warning: no checksum available; continuing unverified because SHAMAN_ALLOW_UNVERIFIED_UPDATE is set\n";
   } else {
-    return std::cerr << "upgrade: release has no checksum for " << asset_name() << "; refusing unverified update (set SHAMAN_ALLOW_UNVERIFIED_UPDATE=1 to override)\n", 1;
+    return err << "upgrade: release has no checksum for " << asset_name() << "; refusing unverified update (set SHAMAN_ALLOW_UNVERIFIED_UPDATE=1 to override)\n", 1;
   }
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << dl->body;
-    if (!out) return std::cerr << "upgrade: cannot write " << tmp.string() << " (try with sudo)\n", 1;
+    if (!out) return err << "upgrade: cannot write " << tmp.string() << " (try with sudo)\n", 1;
   }
   std::error_code ec;
   fs::permissions(tmp, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read |
@@ -225,10 +226,23 @@ int upgrade(const std::string& version, bool check_only) {
     std::error_code back;
     fs::rename(old, self, back);  // put the running binary back rather than leave no shaman at all
 #endif
-    return std::cerr << "upgrade: cannot replace " << self.string() << ": " << ec.message() << "\n", 1;
+    return err << "upgrade: cannot replace " << self.string() << ": " << ec.message() << "\n", 1;
   }
-  std::cout << "Upgraded to " << tag << "\n";
+  out << "Upgraded to " << tag << "\n";
   return 0;
+}
+
+void skip_version(const std::string& tag) {
+  auto cache = paths::cache_dir() / "update-check.json";
+  Json j = Json::object();
+  try {
+    std::ifstream in(cache);
+    if (in) j = Json::parse(in);
+  } catch (...) {}
+  j["skip"] = tag;
+  std::error_code ec;
+  fs::create_directories(cache.parent_path(), ec);
+  std::ofstream(cache) << j.dump();
 }
 
 }  // namespace shaman::update

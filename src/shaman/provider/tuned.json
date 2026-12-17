@@ -1,0 +1,15 @@
+[
+{"provider": "nvidia", "id": "qwen/qwen4-35b-a3b", "name": "Qwen 4 35B A3B", "free": true, "maxTokens": 8192, "limits": {"rpm": 40}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 27}},
+{"provider": "nvidia", "id": "nvidia/nemotron-3-ultra-550b-a55b", "name": "Nemotron 3 Ultra", "free": true, "maxTokens": 8192, "limits": {"rpm": 40}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 40}},
+{"provider": "openrouter", "id": "deepseek/deepseek-v4.1-flash-1214", "name": "DeepSeek V4.1 Flash", "free": true, "maxTokens": 8192, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 29}},
+{"provider": "openrouter", "id": "tencent/hy4-flash", "name": "Hy4 Flash", "free": true, "reasoningEffort": "low", "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "3/3", "seconds": 36}},
+{"provider": "nvidia", "id": "nvidia/nemotron-3.5-super-vl-120b-a12b", "name": "Nemotron 3.5 Super VL", "free": true, "maxTokens": 8192, "limits": {"rpm": 40}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 34}},
+{"provider": "groq", "id": "openai/gpt-oss-20b", "name": "gpt-oss 20B", "free": true, "maxTokens": 2000, "context": {"limit": 6000}, "limits": {"rpd": 100, "tpm": 8000}, "reasoningEffort": "low", "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 35}},
+{"provider": "google", "id": "gemini-3.1-flash-lite", "name": "Gemini 3.1 Flash-Lite", "free": true, "maxTokens": 8192, "limits": {"rpm": 15, "rpd": 500}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 70}},
+{"provider": "openrouter", "id": "nvidia/nemotron-3-ultra-550b-a55b:free", "name": "Nemotron 3 Ultra (free)", "free": true, "limits": {"rpm": 20, "rpd": 50}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 51}},
+{"provider": "nvidia", "id": "nvidia/nemotron-3.5-lightning-30b-a3b", "name": "Nemotron 3.5 Lightning", "free": true, "maxTokens": 8192, "limits": {"rpm": 40}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "3/3", "seconds": 61}},
+{"provider": "google", "id": "gemini-3.5-flash-lite", "name": "Gemini 3.5 Flash-Lite", "free": true, "maxTokens": 8192, "limits": {"rpm": 15, "rpd": 500}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 86}},
+{"provider": "groq", "id": "qwen/qwen3.8-27b", "name": "Qwen 3.8 27B", "free": true, "maxTokens": 2000, "context": {"limit": 6000}, "limits": {"rpd": 100, "tpm": 8000}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "3/3", "seconds": 74}},
+{"provider": "zai", "id": "glm-4.5-flash", "name": "GLM 4.5 Flash", "free": true, "maxTokens": 8192, "limits": {"rpm": 10}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "3/3", "seconds": 76}},
+{"provider": "zai", "id": "glm-4.7-flash", "name": "GLM 4.7 Flash", "free": true, "maxTokens": 8192, "limits": {"rpm": 10}, "tuned": {"date": "2026-12-17", "job": "bug fix", "passed": "2/2", "seconds": 103}}
+]

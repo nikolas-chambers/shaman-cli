@@ -109,27 +109,4 @@ std::string summary(const Skill& s) {
   return "- " + s.name + ": " + d;
 }
 
-std::string matching(const std::vector<Skill>& skills, std::string_view request) {
-  std::set<std::string> words;
-  std::string word;
-  for (char c : std::string(request) + " ") {
-    if (std::isalnum(static_cast<unsigned char>(c))) word += char(std::tolower(static_cast<unsigned char>(c)));
-    else if (!word.empty()) words.insert(std::move(word)), word.clear();
-  }
-  std::string hits, others;
-  for (auto& s : skills) {
-    size_t parts = 0, found = 0;  // every word of the skill's name must be in the request
-    std::string part;
-    for (char c : s.name + "-") {
-      if (std::isalnum(static_cast<unsigned char>(c))) part += char(std::tolower(static_cast<unsigned char>(c)));
-      else if (!part.empty()) ++parts, found += words.contains(part), part.clear();
-    }
-    if (parts > 0 && found == parts) hits += "\n" + summary(s);
-    else others += " " + s.name;
-  }
-  if (hits.empty() && !words.contains("skill") && !words.contains("skills")) return "";
-  return "Load a skill: specialised instructions for a kind of task. Load one when the task matches, then follow it." +
-         (hits.empty() ? "" : "\nMatching this request:" + hits) + (others.empty() ? "" : "\nOthers:" + others);
-}
-
 }  // namespace shaman::skill

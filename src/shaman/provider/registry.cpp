@@ -7,6 +7,10 @@
 #include "shaman/core/strings.hpp"
 #include "shaman/provider/catalog.hpp"
 
+namespace shaman::embedded {
+extern const std::string_view tuned_json;  // generated from tuned.json
+}
+
 namespace shaman::provider {
 
 static usage::Limits limits_from(const Json& v, usage::Limits base) {
@@ -63,7 +67,20 @@ static void apply_model_spec(ModelInfo& info, const Json& m) {
 Registry::Registry(const Config& config, const auth::Store& auth, const Json& model_enrichments)
     : config_(config), auth_(auth), providers_(builtin()) {
   apply_model_enrichments(model_enrichments);
+  apply_tuned(Json::parse(embedded::tuned_json, nullptr, false));  // over plugins, under user config
   apply_config(config.provider);
+}
+
+// Models tuned for shaman, best first: their settings, then their rank.
+void Registry::apply_tuned(const Json& tuned) {
+  if (!tuned.is_array()) return;
+  apply_model_enrichments(tuned);
+  int rank = 0;
+  for (auto& e : tuned)
+    for (auto& p : providers_)
+      if (e.is_object() && p.id == e.value("provider", ""))
+        for (auto& m : p.models)
+          if (m.id == e.value("id", "")) m.tuned = ++rank;
 }
 
 // provider.<id>: { name, api, baseURL, apiKey, env, headers, models: { id: { name, context, output, cost, vision } } }
@@ -188,7 +205,24 @@ KeyInfo Registry::key(const ProviderInfo& p) const {
 
 bool Registry::usable(const ProviderInfo& p) const { return !key(p).source.empty(); }
 
-std::vector<ModelInfo> Registry::visible_models(const ProviderInfo& p) const { return p.models; }
+std::vector<ModelInfo> Registry::visible_models(const ProviderInfo& p) const {
+  if (!config_.tuned_only) return p.models;
+  std::vector<ModelInfo> out;
+  for (auto& m : p.models)
+    if (m.tuned) out.push_back(m);
+  std::ranges::sort(out, {}, &ModelInfo::tuned);
+  return out;
+}
+
+std::optional<std::string> Registry::best_tuned(std::string_view except) const {
+  std::optional<std::string> best;
+  int rank = 0;
+  for (auto& p : providers_)
+    if (usable(p))
+      for (auto& m : p.models)
+        if (m.tuned && (!rank || m.tuned < rank) && p.id + "/" + m.id != except) best = p.id + "/" + m.id, rank = m.tuned;
+  return best;
+}
 
 Result<Resolved> Registry::resolve(std::string_view ref) const {
   std::string pid, mid(ref);
@@ -215,7 +249,7 @@ Result<Resolved> Registry::resolve(std::string_view ref) const {
 
   for (auto& p : providers_) {
     if (!pid.empty() && p.id != pid) continue;
-    for (auto& m : visible_models(p))
+    for (auto& m : p.models)  // any known model resolves by name, tuned or not
       if (m.id == mid) return build(p, m);
     if (!pid.empty()) {
       if (p.any_model) {  // unknown id: pass through with defaults
@@ -233,7 +267,9 @@ Result<Resolved> Registry::resolve(std::string_view ref) const {
 Result<Resolved> Registry::default_model() const {
   if (!config_.model.empty()) return resolve(config_.model);
   if (const char* env = std::getenv("SHAMAN_MODEL"); env && *env) return resolve(env);
-  // Prefer a model that costs nothing, then the first model of the first provider with a key.
+  // Prefer the best tuned model, then one that costs nothing, then the first model of the first provider with a key.
+  if (config_.tuned_only)
+    if (auto t = best_tuned()) return resolve(*t);
   for (auto& p : providers_)
     if (usable(p))
       for (auto& m : p.models)
@@ -252,7 +288,7 @@ std::vector<std::string> Registry::free_fallbacks(std::string_view ref) const {
   for (auto& p : providers_)
     if (usable(p))
       for (auto& m : p.models)
-        if (m.free() && p.id + "/" + m.id != ref) out.push_back(p.id + "/" + m.id);
+        if (m.free() && (m.tuned || !config_.tuned_only) && p.id + "/" + m.id != ref) out.push_back(p.id + "/" + m.id);
   return out;
 }
 

@@ -11,9 +11,10 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
 
 ```jsonc
 {
-  "model": "opencode/big-pickle",           // provider/model; default: picked from providers with a key ($SHAMAN_MODEL also works)
+  "model": "opencode/big-pickle",           // provider/model; default: the best tuned model you have a key for ($SHAMAN_MODEL also works)
   "default_agent": "build",
   "free_fallback": false,                   // opt-in: rate-limited or too-large no-cost model -> the next one (unlisted ids ending ":free" count as no-cost)
+  "tunedOnly": true,                        // list and pick only models tuned for shaman (any model works by name)
   "deferTools": false,                      // true: send a stub for every tool + tool_search (replaces toolRouting)
   "toolRouting": "soft",                    // default: core tools plus what the request needs, the rest via tool_search; "off" sends all
   "snapshot": true,                         // git-backed /undo of file changes
@@ -59,7 +60,7 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
   "notify": { "desktop": true, "sound": true, "min_seconds": 20 },   // or false; turn done / permission / question
   "redact_secrets": true,          // mask API keys, tokens and private keys in tool output before the model sees it
   "goal_max_rounds": 5,            // /goal: how many self-checks before stopping
-  "update_check": true,            // tell the TUI and web UI about new releases (daily; SHAMAN_NO_UPDATE_CHECK=1 also stops it)
+  "update_check": true,            // daily release check: the TUI offers update now / skip this version / later, the web UI shows a notice (SHAMAN_NO_UPDATE_CHECK=1 also stops it)
   "share": { "url": "https://paste.example.com/api", "token": "{env:PASTE_TOKEN}" }   // optional upload for `shaman share`
 }
 ```
@@ -109,12 +110,22 @@ instructions remain available offline. The bundled `shared-memory` skill teaches
 explicitly. For Meko, create an API key in the portal and set `MEKO_API_KEY`, or use `shaman mcp auth meko` when
 the endpoint offers OAuth.
 
-Tool schemas are re-sent on every step, so shaman sends only what a request needs (`"toolRouting": "soft"`, the
-default). `read`, `write`, `edit`, `bash`, `glob`, `grep` and `list` always go out. Others are added when the prompt
-calls for them: web tools for a URL, `notebook_edit` for a notebook, pack tools for their subject, `skill` when the
-prompt names a skill. MCP servers no pack describes are sent in full up to 8 tools in total. The rest are listed by
-name in `tool_search`; a tool loaded or used once stays loaded for the turn. To always send a tool to a model, set
+Tool schemas are re-sent on every step, so, as in Claude Code, shaman sends the core tools and lists the rest by
+name in `tool_search`, which loads them when needed (`"toolRouting": "soft"`, the default). Always sent: `read`,
+`write`, `edit`, `bash`, `glob`, `grep`, `list`, `task` and `skill` (every skill, one line each), plus `question`
+when someone can answer. A pack's tools are also sent when the request is about its subject (browser, database,
+...), and MCP servers no pack describes are sent in full up to 8 tools in total. A tool loaded or used once stays
+loaded for the turn; starting a background command loads the job tools. To always send a tool to a model, set
 `"tools": {"name": true}` on that model. `"toolRouting": "off"` sends everything.
+
+### Tuned models
+
+Shaman ships settings tuned for its own agent ([`src/shaman/provider/tuned.json`](../src/shaman/provider/tuned.json),
+built into the binary), best first. Each model passed a real coding job with them: rate limits, output cap,
+context size and reasoning effort. With `"tunedOnly": true` (the default) `shaman models` and the pickers list only
+tuned models, and the default model is the best tuned one you have a key for. Any other model still works by name,
+with a notice that it is not tuned. `"tunedOnly": false` lists everything. Your own `provider` settings override
+the tuned ones.
 
 ## Shell permissions
 

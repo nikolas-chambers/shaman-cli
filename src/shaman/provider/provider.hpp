@@ -32,6 +32,7 @@ struct ModelInfo {
   int timeout_s = 0;       // per-model request timeout; 0 = provider default
   bool vision = false;
   bool is_free = false;    // served at no cost (eligible for the free fallback chain)
+  int tuned = 0;           // rank in tuned.json (1 = first choice); 0 = not tuned for shaman
   std::optional<Api> api;  // overrides the provider's protocol for this model
   std::optional<double> temperature;  // default temperature for this model
   std::string reasoning_effort;       // default reasoning effort (low | medium | high)

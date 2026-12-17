@@ -95,8 +95,9 @@ things live.
 Google Gemini, OpenRouter, xAI, DeepSeek, Groq, Mistral, Together, Fireworks, Cerebras, DeepInfra, Perplexity,
 Moonshot, Z.ai, NVIDIA, Hugging Face, SambaNova, plus Azure OpenAI, Vertex AI and Bedrock from their environment, and
 Ollama or LM Studio locally with no key. Any OpenAI-compatible, OpenAI Responses or Anthropic-style endpoint can be
-added in config. With no model chosen, shaman picks one from the providers you set up, preferring no-cost models
-(such as [OpenCode Zen](https://opencode.ai/zen)'s Big Pickle), and moves on when one is rate limited.
+added in config. Shaman ships settings tuned for each free model it recommends, tested on a real coding job, and by
+default lists only those (`"tunedOnly": false` lists everything; any model works by name). With no model chosen it
+picks the best tuned model you have a key for. See [docs/FEATURES.md](docs/FEATURES.md) for everything shaman does.
 
 For researched per-model metadata (context/output limits, prices including cache reads, vision and capability
 flags, timeouts) across 766 models, install the curated model DB plugin ([packs/model-db](packs/model-db/README.md));
@@ -105,8 +106,8 @@ Your own config `provider` entries always win over the DB.
 
 Per model you can set reasoning effort, temperature, extra request fields, which tools it gets, how much context
 it uses (for small or cheap models) and per-model `limits` (`rpm`/`rpd`/`tpm`/`tpd`) so a free tier is not exhausted;
-`/effort low|medium|high|off` changes thinking live. Counters are shared across CLI processes and 429 `retry-after`
-is honoured. Thinking is kept across tool
+`/effort low|medium|high|off` changes thinking live. Counters are shared across CLI processes; per-minute limits are
+waited out and a 429 is retried with backoff, honouring `retry-after`. Thinking is kept across tool
 calls where the API needs it. Only the core tools and those the request needs are sent; the rest load on
 demand through `tool_search`. Consecutive read-only tools run in parallel. See [docs/CONFIG.md](docs/CONFIG.md#providers-and-models).
 
@@ -125,7 +126,7 @@ demand through `tool_search`. Consecutive read-only tools run in parallel. See [
 | `shaman worktree <name>` | Work in an isolated git worktree on its own branch |
 | `shaman schedule add "<cron>" <prompt>` | Recurring runs via cron |
 | `shaman doctor` | Check keys, network, tools, language servers, sandbox and platform |
-| `shaman completion bash\|zsh\|fish`, `upgrade` | Shell completions; self-update |
+| `shaman completion bash\|zsh\|fish`, `upgrade` | Shell completions; self-update (the full-screen UI also offers new releases: update now, skip this version or later) |
 
 **In a session:** `/goal <objective>` keeps working until the goal is verified; `/revert` goes back to any earlier
 message with files restored; `/fork` branches the conversation; `/context` shows where the context window goes;
@@ -212,7 +213,7 @@ Most of this replaces popular opencode/claude-code plugins with built-ins or one
 
 ## Status
 
-Tested on Linux: 46 unit tests, 158 offline end-to-end checks, and a live suite (`tests/e2e/live.sh`, 20 checks
+Tested on Linux: 53 unit tests, 180 offline end-to-end checks, and a live suite (`tests/e2e/live.sh`, 20 checks
 including permission-bypass attempts) passing on Gemini 2.5 Flash, plus the web UI in Chromium, the terminal UI in
 xterm and the desktop app under X11. Windows: a MinGW cross-build passes all unit tests and a Windows process-layer
 suite under Wine, and runs real agent turns (files, shell, background jobs); CI repeats this on every push. macOS,

@@ -176,15 +176,12 @@ TEST(tool_input_near_misses_are_accepted) {
   CHECK_EQ(tool::missing_params(read, {{"foo", 1}}), std::string("missing required parameter: filePath (you sent: foo)"));
 }
 
-TEST(skills_are_listed_only_when_the_request_matches) {
-  std::vector<skill::Skill> all(2);
-  all[0].name = "api-design", all[0].description = "Design APIs. A very long story follows.";
-  all[1].name = "pdf", all[1].description = std::string(400, 'x');
-  CHECK(skill::matching(all, "fix the api tests").empty());  // every word of the name must be there
-  auto d = skill::matching(all, "Review the API design");
-  CHECK(d.find("- api-design: Design APIs") != std::string::npos && d.find("long story") == std::string::npos);
-  CHECK(d.find("Others: pdf") != std::string::npos);
-  CHECK(skill::summary(all[1]).size() < 160);
+TEST(skill_summary_is_one_short_line) {
+  skill::Skill s;
+  s.name = "api-design", s.description = "Design APIs. A very long story follows.";
+  CHECK(skill::summary(s) == "- api-design: Design APIs");
+  s.description = std::string(400, 'x');
+  CHECK(skill::summary(s).size() < 160);
 }
 
 TEST(path_schema_renames_and_adapt_input_turns_it_back) {

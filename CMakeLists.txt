@@ -43,6 +43,15 @@ add_custom_command(
   DEPENDS ${CMAKE_SOURCE_DIR}/web/index.html ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
   COMMENT "Embedding web UI")
 
+# Tuned model settings (src/shaman/provider/tuned.json) are compiled in too: tuning belongs to this build.
+set(SHAMAN_TUNED_CPP ${CMAKE_BINARY_DIR}/generated/tuned_json.cpp)
+add_custom_command(
+  OUTPUT ${SHAMAN_TUNED_CPP}
+  COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/src/shaman/provider/tuned.json -DOUT=${SHAMAN_TUNED_CPP} -DNAME=tuned_json
+          -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+  DEPENDS ${CMAKE_SOURCE_DIR}/src/shaman/provider/tuned.json ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+  COMMENT "Embedding tuned models")
+
 # Built-in skills (skills/*/SKILL.md) are compiled in as well.
 file(GLOB_RECURSE SHAMAN_SKILL_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/skills/*)
 set(SHAMAN_SKILLS_CPP ${CMAKE_BINARY_DIR}/generated/skills.cpp)
@@ -52,7 +61,7 @@ add_custom_command(
   DEPENDS ${SHAMAN_SKILL_FILES} ${CMAKE_SOURCE_DIR}/cmake/embed_skills.cmake
   COMMENT "Embedding built-in skills")
 
-add_library(shaman_core STATIC ${SHAMAN_SOURCES} ${SHAMAN_WEB_CPP} ${SHAMAN_SKILLS_CPP}
+add_library(shaman_core STATIC ${SHAMAN_SOURCES} ${SHAMAN_WEB_CPP} ${SHAMAN_SKILLS_CPP} ${SHAMAN_TUNED_CPP}
             third_party/qrcodegen/qrcodegen.cpp)  # MIT, Project Nayuki: QR codes for `serve --pair`
 target_include_directories(shaman_core PUBLIC src PRIVATE third_party/qrcodegen)
 target_link_libraries(shaman_core PUBLIC CURL::libcurl nlohmann_json::nlohmann_json)

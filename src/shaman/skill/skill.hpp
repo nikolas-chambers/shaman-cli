@@ -33,9 +33,6 @@ const std::vector<Skill>& discover(const std::filesystem::path& project_root);
 
 // One line per skill: its name and the first sentence of its description, cut short.
 std::string summary(const Skill& s);
-// The skill tool's description for a request: the skills whose name it mentions (or that "skill" asks for), the
-// others by name only. "" when nothing matches, so the tool need not be sent.
-std::string matching(const std::vector<Skill>& skills, std::string_view request);
 
 }  // namespace shaman::skill
 

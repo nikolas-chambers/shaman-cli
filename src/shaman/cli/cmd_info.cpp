@@ -38,7 +38,9 @@ void print_models(App& app, bool all) {
     for (auto& m : models)
       std::cout << std::format("  {:<44} {}{}\n", p.id + "/" + m.id, m.name,
                                m.free() ? "  free" : m.cost_input > 0 ? std::format("  ${}/${} per 1M", m.cost_input, m.cost_output) : "");
-    if (models.empty()) std::cout << "  (any model id; `shaman models --refresh` lists them)\n";
+    if (size_t hidden = p.models.size() - models.size(); hidden > 0)
+      std::cout << std::format("  ({} more, not tuned for shaman: `tunedOnly: false` lists them; any works by name)\n", hidden);
+    else if (models.empty()) std::cout << "  (any model id; `shaman models --refresh` lists them)\n";
   }
 }
 

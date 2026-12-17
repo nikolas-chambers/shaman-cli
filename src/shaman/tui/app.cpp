@@ -119,7 +119,15 @@ class Ui {
     std::thread([this, enabled = app_.config.raw.value("update_check", true)] {  // quiet, daily, in the background
       if (auto v = update::newer_version(enabled)) {
         std::lock_guard lock(mu_);
-        blocks_.push_back({Block::notice, std::format("shaman {} is available (you have {}): run `shaman upgrade`", *v, kVersion)});
+        if (busy_ || !picker_items_.empty()) {  // never interrupt: a notice instead
+          blocks_.push_back({Block::notice, std::format("shaman {} is available (you have {}): run `shaman upgrade`", *v, kVersion)});
+        } else {  // as Codex does: offer the update, with a way to skip this release
+          auto tag = *v;
+          open_picker(std::format("shaman {} is available (you have {})", tag, kVersion),
+                      {{"Update now", "download, verify and install; restart to use it", [this, tag] { install_update(tag); }},
+                       {"Skip this version", "ask again when a later release is out", [tag] { update::skip_version(tag); }},
+                       {"Later", "ask again tomorrow", [] {}}});
+        }
         dirty_ = true;
       }
     }).detach();
@@ -602,6 +610,19 @@ class Ui {
   }
 
   // ---- pickers ----
+  // Runs `shaman upgrade <tag>` in the background and reports how it went.
+  void install_update(const std::string& tag) {
+    blocks_.push_back({Block::notice, "updating to " + tag + "..."});
+    std::thread([this, tag] {
+      std::ostringstream log;
+      int rc = update::upgrade(tag, false, log, log);
+      std::lock_guard lock(mu_);
+      blocks_.push_back({Block::notice, rc == 0 ? "updated to " + tag + ": restart shaman to use it"
+                                                : "update failed: " + str::trim(log.str())});
+      dirty_ = true;
+    }).detach();
+  }
+
   void open_picker(std::string title, std::vector<PickItem> items) {
     picker_title_ = std::move(title);
     picker_items_ = std::move(items);

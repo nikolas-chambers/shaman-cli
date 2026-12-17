@@ -40,7 +40,10 @@ class Registry {
 
   KeyInfo key(const ProviderInfo& p) const;
   bool usable(const ProviderInfo& p) const;
+  // The models to list: with tunedOnly (the default), only those tuned for shaman, best first.
   std::vector<ModelInfo> visible_models(const ProviderInfo& p) const;
+  // The best tuned model of a provider with a key, other than `except`.
+  std::optional<std::string> best_tuned(std::string_view except = "") const;
 
   // "provider/model", or a bare model id when unambiguous.
   Result<Resolved> resolve(std::string_view ref) const;
@@ -50,6 +53,7 @@ class Registry {
   std::vector<std::string> free_fallbacks(std::string_view ref) const;
 
  private:
+  void apply_tuned(const Json& tuned);
   void apply_config(const Json& providers);
   void apply_model_enrichments(const Json& enrichments);
   const Config& config_;

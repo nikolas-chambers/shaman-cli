@@ -100,6 +100,9 @@ struct Output {
 // Rename parameters a model got nearly right (path or file_path for filePath, old_string for oldString,
 // line_start for offset) to the tool's own names. Anything the tool already knows is left alone.
 Json adapt_input(const Json& schema, Json input);
+// The schema with "filePath" called "path", for models that write that whatever the schema says (gpt-oss), since
+// some providers reject the call before we see it. adapt_input turns the name back.
+Json path_schema(Json schema);
 // For a failed call: which required parameters were missing and which were sent ("" if none missing).
 std::string missing_params(const Json& schema, const Json& input);
 

@@ -61,6 +61,17 @@ Json adapt_input(const Json& schema, Json input) {
   return out;
 }
 
+Json path_schema(Json schema) {
+  auto props = schema.find("properties");
+  if (props == schema.end() || !props->contains("filePath") || props->contains("path")) return schema;
+  (*props)["path"] = (*props)["filePath"];
+  props->erase("filePath");
+  if (schema.contains("required"))
+    for (auto& r : schema["required"])
+      if (r == "filePath") r = "path";
+  return schema;
+}
+
 std::string missing_params(const Json& schema, const Json& input) {
   std::string missing, sent;
   for (auto& r : schema.value("required", Json::array()))

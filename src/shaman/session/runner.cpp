@@ -824,6 +824,8 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
       if (agent->tool_enabled(t->name()) && model_allows_tool(model->model.tools, t->name()) &&
           (t->name() != "plan_exit" || agent->name == "plan")) {
         offered.push_back(t->spec());
+        if (model->model.id.find("gpt-oss") != std::string::npos)
+          offered.back().parameters = tool::path_schema(std::move(offered.back().parameters));
         unknown += tool_bundle(offered.back()) == ToolBundle::unknown;
       }
     for (auto& spec : offered) {

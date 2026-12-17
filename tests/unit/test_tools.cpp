@@ -186,3 +186,13 @@ TEST(skills_are_listed_only_when_the_request_matches) {
   CHECK(d.find("Others: pdf") != std::string::npos);
   CHECK(skill::summary(all[1]).size() < 160);
 }
+
+TEST(path_schema_renames_and_adapt_input_turns_it_back) {
+  Json schema = {{"properties", {{"filePath", {{"type", "string"}}}, {"content", {{"type", "string"}}}}}, {"required", {"filePath", "content"}}};
+  auto sent = tool::path_schema(schema);
+  CHECK(sent["properties"].contains("path") && !sent["properties"].contains("filePath"));
+  CHECK(sent["required"] == Json({"path", "content"}));
+  CHECK(tool::adapt_input(schema, {{"path", "a.py"}, {"content", "x"}}) == Json({{"filePath", "a.py"}, {"content", "x"}}));
+  Json both = {{"properties", {{"filePath", Json::object()}, {"path", Json::object()}}}};
+  CHECK(tool::path_schema(both) == both);  // never merge two parameters
+}

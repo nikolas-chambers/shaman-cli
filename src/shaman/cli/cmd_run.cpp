@@ -1,5 +1,9 @@
 // run, run --attach, and the line-based interface.
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <poll.h>
+#endif
 #include <unistd.h>
 
 #include <format>
@@ -32,8 +36,20 @@ Result<session::Info> open_session(App& app, const Options& o) {
 // ready soon: agents and CI often leave stdin an open pipe nobody writes to, and a
 // blocking read there hangs the run forever.
 static bool stdin_ready(int timeout_ms) {
+#ifdef _WIN32
+  HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+  if (GetFileType(h) != FILE_TYPE_PIPE) return true;  // a redirected file: read it
+  for (int waited = 0;; waited += 10) {
+    DWORD avail = 0;
+    if (!PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr)) return true;  // closed: the read ends at once
+    if (avail > 0) return true;
+    if (waited >= timeout_ms) return false;
+    Sleep(10);
+  }
+#else
   pollfd p{STDIN_FILENO, POLLIN, 0};
   return poll(&p, 1, timeout_ms) > 0 && (p.revents & (POLLIN | POLLHUP));
+#endif
 }
 
 static std::string read_stdin_if_piped(std::string message) {

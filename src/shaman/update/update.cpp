@@ -15,6 +15,7 @@
 #include "shaman/version.hpp"
 
 #ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>  // SHA-256 from the system, no OpenSSL needed
 #include <mach-o/dyld.h>
 #elif defined(_WIN32)
 #include <windows.h>
@@ -62,6 +63,8 @@ std::string sha256_hex(std::string_view data) {
   BCryptFinishHash(hash, digest, sizeof digest, 0);
   BCryptDestroyHash(hash);
   BCryptCloseAlgorithmProvider(alg, 0);
+#elif defined(__APPLE__)
+  CC_SHA256(data.data(), static_cast<CC_LONG>(data.size()), digest);
 #else
   SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest);
 #endif

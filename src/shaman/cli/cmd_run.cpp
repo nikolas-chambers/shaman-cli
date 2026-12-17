@@ -3,8 +3,8 @@
 #include <windows.h>
 #else
 #include <poll.h>
-#endif
 #include <unistd.h>
+#endif
 
 #include <format>
 #include <iostream>

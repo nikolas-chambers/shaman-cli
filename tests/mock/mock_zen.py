@@ -151,6 +151,9 @@ def make_handler(args):
                     outputs = [m.get("content", "").strip() for m in messages[start:] if m["role"] == "tool"]
                     event({"content": "seq done: " + " || ".join(outputs)})
                     event(finish="stop", usage=usage)
+            elif prompt == "emptystall" and last["role"] == "tool":  # tool result, then only hidden reasoning
+                event({"reasoning_content": "thinking about it"})
+                event(finish="stop", usage=usage)
             elif last["role"] == "tool" and prompt.startswith("call "):
                 event({"content": "tool said: " + last.get("content", "").strip()})
                 event(finish="stop", usage=usage)
@@ -176,9 +179,14 @@ def make_handler(args):
                 # "call <tool> <json args>" invokes any tool, e.g. call mock_echo {"text": "hi"}
                 name, _, raw = prompt[5:].partition(" ")
                 tool_call(name, json.loads(raw or "{}"))
-            elif prompt.startswith("Continue: do what you just said") and "stall" in all_user_text:
+            elif prompt.startswith("Continue: do what you just said") and "stall" in all_user_text and "emptystall" not in all_user_text:
                 event({"content": "done after nudge"})  # autoContinue nudged a stalled turn
                 event(finish="stop", usage=usage)
+            elif prompt.startswith("Continue: do what you just said") and "emptystall" in all_user_text:
+                event({"content": "done after empty nudge"})
+                event(finish="stop", usage=usage)
+            elif prompt == "emptystall":
+                tool_call("glob", {"pattern": "*.nothing"})
             elif prompt == "stall":  # announces a step and stops without a tool call
                 event({"content": "Let me check the files."})
                 event(finish="stop", usage=usage)

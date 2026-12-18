@@ -938,7 +938,9 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
       }
       // Free models often announce a step ("Let me run the tests.") and end the turn without doing it.
       // Nudge once or twice instead of stopping (config "autoContinue": false turns this off).
-      if (s_.config->raw.value("autoContinue", true) && stall_nudges < 2 && announces_action(final_text)) {
+      // An empty reply right after tool results is the same stall, without the announcement.
+      bool empty_after_tools = str::trim(final_text).empty() && step > 1;
+      if (s_.config->raw.value("autoContinue", true) && stall_nudges < 2 && (announces_action(final_text) || empty_after_tools)) {
         ++stall_nudges;
         events.notice(std::format("model stopped before doing what it said; continuing ({}/2)", stall_nudges));
         auto nudge = Message::user("Continue: do what you just said, using the tools.");

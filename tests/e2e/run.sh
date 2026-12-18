@@ -65,6 +65,7 @@ start_mock main
 export SHAMAN_ZEN_URL="$url"
 check "plain reply"          "echo: hello"                "$shaman" run hello
 check "stalled model nudged"  "done after nudge"           "$shaman" run stall
+check "empty reply nudged"    "done after empty nudge"     "$shaman" run emptystall
 check "autoContinue off"     "Let me check the files."    env SHAMAN_CONFIG_CONTENT='{"autoContinue":false}' "$shaman" run stall
 check "short prompt cap"     "8192"                       bash -c "python3 -c \"
 import json

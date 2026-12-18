@@ -31,6 +31,7 @@ struct Outcome {
   bool block = false;
   std::string reason;               // why it blocked (stderr or JSON reason)
   std::string context;              // stdout from UserPromptSubmit / SessionStart hooks
+  std::string message;              // JSON "systemMessage": shown to the user, not sent to the model
   std::vector<std::string> errors;  // hooks that failed without blocking
 };
 

@@ -296,5 +296,7 @@ Shell commands that run at points in the agent loop, for rules you want enforced
 shell in the project root with the event as JSON on stdin (`hook_event_name`, `session_id`, `cwd`, `tool_name`,
 `tool_input`, `tool_response`, `prompt`, `last_assistant_message`) and `SHAMAN_PROJECT_DIR`, `SHAMAN_SESSION_ID`,
 `SHAMAN_HOOK_EVENT`, `SHAMAN_TOOL` and `SHAMAN_FILE` set. Other exit codes are reported and ignored. The nested
-`{"matcher", "hooks": [{"type": "command", "command"}]}` form is accepted too. `shaman --debug=tool` logs every hook
+`{"matcher", "hooks": [{"type": "command", "command"}]}` form is accepted too. A `UserPromptSubmit` or `SessionStart` hook may print JSON instead of plain
+text, as in Claude Code: `{"systemMessage": "shown to you", "hookSpecificOutput": {"additionalContext": "sent to the
+model"}}`. `shaman --debug=tool` logs every hook
 run; traces record stdin, stdout, stderr and exit codes.

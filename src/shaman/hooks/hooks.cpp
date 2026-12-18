@@ -102,6 +102,10 @@ Outcome Hooks::run(Event e, const std::string& session_id, const std::string& su
           return outcome;
         }
         if (j.contains("additionalContext")) outcome.context += j.value("additionalContext", "") + "\n";
+        // Claude Code's shape: {"systemMessage": "...", "hookSpecificOutput": {"additionalContext": "..."}}
+        if (auto h = j.find("hookSpecificOutput"); h != j.end() && h->is_object() && h->contains("additionalContext"))
+          outcome.context += h->value("additionalContext", "") + "\n";
+        if (j.contains("systemMessage")) outcome.message += j.value("systemMessage", "") + "\n";
         continue;
       } catch (...) {}
     }

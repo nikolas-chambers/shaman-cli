@@ -766,12 +766,14 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     if (messages.empty() && s_.hooks->has(hooks::Event::session_start)) {
       auto o = s_.hooks->run(hooks::Event::session_start, session.id, "startup", {{"source", "startup"}});
       for (auto& e : o.errors) events.notice("hook: " + e);
+      if (!o.message.empty()) events.notice(std::string(str::trim(o.message)));
       hook_context += o.context;
     }
     if (s_.hooks->has(hooks::Event::user_prompt_submit)) {
       auto o = s_.hooks->run(hooks::Event::user_prompt_submit, session.id, "", {{"prompt", input_text}});
       for (auto& e : o.errors) events.notice("hook: " + e);
       if (o.block) return fail("prompt blocked by hook: " + o.reason);
+      if (!o.message.empty()) events.notice(std::string(str::trim(o.message)));
       hook_context += o.context;
     }
   }

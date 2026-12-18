@@ -4,8 +4,8 @@
 class Shaman < Formula
   desc "Coding agent for your terminal: your link between worlds"
   homepage "https://nikolas-chambers.github.io/shaman-cli/"
-  url "https://github.com/nikolas-chambers/shaman-cli/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "REPLACE_WITH_SHA256_OF_THE_TARBALL"
+  url "https://github.com/nikolas-chambers/shaman-cli/archive/refs/tags/v0.2.3.tar.gz"
+  sha256 "194c1f5e9047b6d5abdfe7321823f866cd1d68c47a925c308c6213c8f1d4d1d9"
   license "MIT"
   head "https://github.com/nikolas-chambers/shaman-cli.git", branch: "main"
 

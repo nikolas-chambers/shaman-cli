@@ -169,7 +169,7 @@ keychain, in portable mode, or with `SHAMAN_NO_KEYCHAIN=1`, the key is stored in
 
 ```jsonc
 "tui": {
-  "theme": "halloween",      // shaman, dark, light, halloween, dracula, nord, gruvbox, solarized, monokai, sunset, ocean, forest, mono
+  "theme": "halloween",      // shaman (homepage blue-green), dark, light, pink, halloween, dracula, nord, gruvbox, solarized, monokai, sunset, ocean, forest, mono
   "accent": "#ff8c1a",       // optional colour overrides: accent, code, heading, add, del, warn, info
   "mouse": true,             // wheel and finger-drag scrolling (hold Shift to select text); or /mouse
   "scroll": { "speed": 3, "acceleration": false, "invert": false },

@@ -93,7 +93,7 @@ class Ui {
       auto tui_cfg = app_.config.raw.value("tui", Json::object());
       if (!tui_cfg.contains("theme") && app_.config.raw.contains("theme")) tui_cfg["theme"] = app_.config.raw["theme"];
       apply_theme_config(tui_cfg);
-      mouse_ = tui_cfg.value("mouse", false);
+      mouse_ = tui_cfg.value("mouse", true);  // full screen has no terminal scrollback: swipes must scroll the session
       if (auto sc = tui_cfg.find("scroll"); sc != tui_cfg.end() && sc->is_object()) {
         scroll_speed_ = std::clamp(sc->value("speed", scroll_speed_), 1, 20);
         scroll_accel_ = sc->value("acceleration", scroll_accel_);
@@ -1097,13 +1097,22 @@ class Ui {
   }
 
   // ---- drawing ----
+  // A wrapped line on a background that runs to `width` columns (wrap() ends each line with a reset).
+  static std::string on_bg(const std::string& bg, std::string line, size_t width) {
+    if (bg.empty()) return line;
+    if (line.ends_with(R)) line.resize(line.size() - std::string_view(R).size());
+    size_t w = display_width(line);
+    return bg + line + std::string(width > w ? width - w : 0, ' ') + R;
+  }
+
   std::vector<std::string> transcript(size_t width) {
     std::vector<std::string> out;
     for (auto& b : blocks_) {
       switch (b.kind) {
         case Block::user: {
           out.push_back("");
-          for (auto& l : wrap(std::string(BOLD) + b.text, width - 2)) out.push_back(std::string(theme().accent) + glyph("▌ ", "| ") + R + l);
+          for (auto& l : wrap(std::string(BOLD) + b.text, width - 2))
+            out.push_back(on_bg(theme().user_bg, std::string(theme().accent) + glyph("▌ ", "| ") + R + theme().user_bg + l, width));
           out.push_back("");
           break;
         }
@@ -1114,8 +1123,22 @@ class Ui {
           for (auto& l : wrap(std::string(DIM) + "\x1b[3m" + b.text, width, "  ")) out.push_back(l);
           break;
         case Block::tool: {
-          auto line = std::string(b.failed ? theme().del : theme().info) + (b.failed ? glyph("✗ ", "x ") : glyph("› ", "> ")) + R + DIM + b.text + R;
-          out.push_back(line);
+          // Wrapped, not cut at the screen edge: long commands and paths stay readable on a narrow screen.
+          // A dot by outcome (green done, red failed), the tool's first word in bold, the rest dim.
+          auto mark = std::string(b.failed ? theme().del : theme().add) + glyph("● ", "* ") + R;
+          bool first_line = true;
+          for (auto& tl : str::lines(b.text)) {
+            std::string styled = std::string(DIM) + tl;
+            if (first_line)
+              if (auto sp = tl.find(' '); sp != std::string::npos && sp < 24)
+                styled = std::string(BOLD) + tl.substr(0, sp) + R + DIM + tl.substr(sp);
+            for (auto& l : wrap(styled, width - 2)) out.push_back((first_line ? mark : std::string("  ")) + l), first_line = false;
+          }
+          auto gutter = [&, first = true]() mutable {  // "  └ " before the first result line, then aligned spaces
+            auto g = first ? std::string("  ") + DIM + glyph("└ ", "L ") + R : std::string("    ");
+            first = false;
+            return g;
+          };
           if (!b.diff.empty()) {  // edits show their diff inline; Ctrl-O shows all of it
             auto ls = str::lines(b.diff);
             size_t shown = 0, limit = details_ ? 400 : 24;
@@ -1126,13 +1149,14 @@ class Ui {
                 break;
               }
               std::string c = l.starts_with("+") ? theme().add : l.starts_with("-") ? theme().del : l.starts_with("@@") ? theme().info : std::string(DIM);
-              out.push_back("    " + std::string(c) + clip(l, width - 4) + R);
+              std::string bg = l.starts_with("+") ? theme().add_bg : l.starts_with("-") ? theme().del_bg : "";
+              for (auto& wl : wrap(bg + c + l, width - 4)) out.push_back(gutter() + on_bg(bg, wl, width - 4));
             }
           }
           if (details_ && !b.detail.empty() && b.diff.empty()) {
             auto ls = str::lines(b.detail);
             for (size_t i = 0; i < ls.size() && i < 12; ++i)
-              for (auto& l : wrap(std::string(DIM) + ls[i], width - 4)) out.push_back("    " + l);
+              for (auto& l : wrap(std::string(DIM) + ls[i], width - 4)) out.push_back(gutter() + l);
             if (ls.size() > 12) out.push_back(std::format("    {}... {} more lines{}", DIM, ls.size() - 12, R));
           }
           break;
@@ -1164,7 +1188,7 @@ class Ui {
       for (auto& l : wrap(input_lines[i], width - 2)) in_rows.push_back(l);
     if (in_rows.empty()) in_rows.push_back("");
     int in_h = std::min<int>(int(in_rows.size()), 8);
-    int body_h = std::max(3, sz.rows - in_h - 3);  // header, status line, border
+    int body_h = std::max(1, sz.rows - in_h - 3);  // header (one row), status line, border: never more rows than the screen
 
     auto lines = transcript(width);
     int max_scroll = std::max(0, int(lines.size()) - body_h);
@@ -1191,10 +1215,9 @@ class Ui {
     if (model.empty())
       if (auto d = app_.providers->default_model()) model = d->ref();
     auto dot = glyph(" · ", " | ");
-    for (auto& l : wrap(std::format(" {}shaman{}{}{}{}{}{}{}{}{}", BOLD, R, DIM, dot, R + agent_color, agent ? agent->name : session_.agent,
-                                   R + std::string(DIM) + dot, model, dot, (session_.title.empty() ? std::string("new session") : session_.title) + R),
-                           size_t(std::max(1, sz.cols))))
-      put(l);
+    // One row, cut to fit: a wrapped header would push the input row off the screen on a narrow terminal.
+    put(std::format(" {}shaman{}{}{}{}{}{}{}{}{}", BOLD, R, DIM, dot, R + agent_color, agent ? agent->name : session_.agent,
+                    R + std::string(DIM) + dot, model, dot, (session_.title.empty() ? std::string("new session") : session_.title) + R));
     for (int i = 0; i < body_h; ++i) {
       int idx = first + i;
       put(" " + (idx < int(lines.size()) ? lines[idx] : ""));
@@ -1202,8 +1225,9 @@ class Ui {
     if (max_scroll > 0) {
       int thumb = int(double(scroll_) / double(max_scroll) * double(body_h - 1));
       for (int i = 0; i < body_h; ++i) {
-        auto mark = i == body_h - 1 - thumb ? glyph("█", "#") : glyph("│", "|");
-        out += std::format("\x1b[{};{}H{}{}{}", i + 2, sz.cols, theme().accent, mark, R);
+        bool on_thumb = i == body_h - 1 - thumb;
+        out += std::format("\x1b[{};{}H{}{}{}", i + 2, sz.cols, on_thumb ? std::string(theme().accent) : std::string(DIM),
+                           on_thumb ? glyph("█", "#") : glyph("│", "|"), R);
       }
     }
     static const char* spinner[] = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
@@ -1257,6 +1281,11 @@ class Ui {
                                   std::string(size_t(std::max(0, w - 5 - int(display_width(title)))), '-'), glyph("╮", "+"), R);
     for (int i = 0; i < h - 2; ++i) {
       auto row = i < int(rows.size()) ? rows[i] : "";
+      // Tabs and other control characters move the cursor without overwriting, letting the screen behind show
+      // through: make them spaces (escape sequences for colour stay), and erase the row's area first.
+      for (auto& c : row)
+        if ((unsigned char)c < 0x20 && c != '\x1b') c = ' ';
+      out += std::format("\x1b[{};{}H\x1b[{}X", top + 1 + i, left, w);
       int padn = w - 4 - int(display_width(row));
       out += std::format("\x1b[{};{}H{}{}{} {}{} {}{}{}", top + 1 + i, left, theme().accent, glyph("│", "|"), R, clip(row, size_t(w - 4)),
                          std::string(size_t(std::max(0, padn)), ' '), theme().accent, glyph("│", "|"), R);

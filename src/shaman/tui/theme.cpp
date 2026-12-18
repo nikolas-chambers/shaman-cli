@@ -11,7 +11,10 @@ std::map<std::string, Theme> presets() {
   std::map<std::string, Theme> m;
   auto rgb = [](int r, int g, int b) { return std::format("\x1b[38;2;{};{};{}m", r, g, b); };
   auto bold = [](const std::string& c) { return "\x1b[1m" + c; };
-  m["shaman"] = Theme{};
+  // shaman: the homepage's blue-green (#22e4f0, highlights #bff9ff, dim #0fb5c2).
+  m["shaman"] = {"shaman", rgb(34, 228, 240), rgb(191, 249, 255), bold(rgb(34, 228, 240)), rgb(111, 217, 138),
+                 rgb(255, 120, 120), rgb(255, 214, 102), rgb(15, 181, 194)};
+  m["pink"] = {"pink", "\x1b[35m", "\x1b[36m", "\x1b[1;35m", "\x1b[32m", "\x1b[31m", "\x1b[33m", "\x1b[36m"};  // the old default
   m["dark"] = {"dark", rgb(34, 228, 240), rgb(139, 233, 253), bold(rgb(34, 228, 240)), rgb(111, 217, 138), rgb(255, 138, 128),
                rgb(255, 214, 102), rgb(139, 233, 253)};
   m["halloween"] = {"halloween", rgb(255, 140, 26), rgb(190, 130, 255), bold(rgb(255, 140, 26)), rgb(160, 220, 90),
@@ -33,6 +36,8 @@ std::map<std::string, Theme> presets() {
   m["mono"] = {"mono", "\x1b[1m", "\x1b[2m", "\x1b[1;4m", "\x1b[1m", "\x1b[7m", "\x1b[1m", "\x1b[2m"};
   // Darker variants that stay readable on white terminals.
   m["light"] = {"light", "\x1b[35m", "\x1b[34m", "\x1b[1;35m", "\x1b[32m", "\x1b[31m", "\x1b[38;5;130m", "\x1b[34m"};
+  m["light"].add_bg = "\x1b[48;2;214;245;218m", m["light"].del_bg = "\x1b[48;2;250;220;222m", m["light"].user_bg = "\x1b[48;2;236;238;242m";
+  m["mono"].add_bg = m["mono"].del_bg = m["mono"].user_bg = "";  // mono: no colour at all
   return m;
 }
 
@@ -45,7 +50,7 @@ std::string hex_to_escape(const std::string& hex, const std::string& fallback) {
 }  // namespace
 
 Theme& theme() {
-  static Theme t;
+  static Theme t = presets()["shaman"];  // the default: the homepage's blue-green
   return t;
 }
 

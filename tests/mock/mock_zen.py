@@ -176,6 +176,12 @@ def make_handler(args):
                 # "call <tool> <json args>" invokes any tool, e.g. call mock_echo {"text": "hi"}
                 name, _, raw = prompt[5:].partition(" ")
                 tool_call(name, json.loads(raw or "{}"))
+            elif prompt.startswith("Continue: do what you just said") and "stall" in all_user_text:
+                event({"content": "done after nudge"})  # autoContinue nudged a stalled turn
+                event(finish="stop", usage=usage)
+            elif prompt == "stall":  # announces a step and stops without a tool call
+                event({"content": "Let me check the files."})
+                event(finish="stop", usage=usage)
             elif "MEKO_SHARED_FACT" in all_user_text:
                 event({"content": "shared memory: MEKO_SHARED_FACT"})
                 event(finish="stop", usage=usage)

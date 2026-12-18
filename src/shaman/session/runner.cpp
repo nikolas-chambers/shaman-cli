@@ -514,6 +514,21 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
   return std::unexpected(last);
 }
 
+// True when the reply's last line announces an action the model has not taken: "Let me ...", "I'll ...",
+// "Now I ...", "Next, ...", or a line ending in ':'. Questions to the user never count.
+static bool announces_action(const std::string& text) {
+  auto lines = str::lines(text);
+  std::string last;
+  for (auto it = lines.rbegin(); it != lines.rend(); ++it)
+    if (auto t = str::trim(*it); !t.empty()) { last = t; break; }
+  if (last.empty() || last.back() == '?') return false;
+  std::string low;
+  for (char c : last) low += char(std::tolower((unsigned char)c));
+  for (auto p : {"let me ", "i'll ", "i will ", "now i", "now let", "next, ", "next i", "i'm going to ", "i am going to "})
+    if (low.starts_with(p)) return true;
+  return last.back() == ':';
+}
+
 tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agent, const Info& session, Events& events,
                               std::set<std::filesystem::path>* read_files, bool track_loop) {
   if (call.name == "tool_search") {
@@ -874,7 +889,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
   const int64_t window = ctx_cfg.limit > 0 ? std::min(ctx_cfg.limit, model->model.context) : model->model.context;
 
   std::string final_text;
-  int goal_checks = 0, stop_blocks = 0;
+  int goal_checks = 0, stop_blocks = 0, stall_nudges = 0;
   const int max_goal_checks = int(s_.config->raw.value("goal_max_rounds", 5));
   for (int step = 1; step <= agent->max_steps; ++step) {
     if (tools_changed_) configure();
@@ -920,6 +935,16 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
           s_.store->append(session.id, nudge);
           continue;
         }
+      }
+      // Free models often announce a step ("Let me run the tests.") and end the turn without doing it.
+      // Nudge once or twice instead of stopping (config "autoContinue": false turns this off).
+      if (s_.config->raw.value("autoContinue", true) && stall_nudges < 2 && announces_action(final_text)) {
+        ++stall_nudges;
+        events.notice(std::format("model stopped before doing what it said; continuing ({}/2)", stall_nudges));
+        auto nudge = Message::user("Continue: do what you just said, using the tools.");
+        messages.push_back(nudge);
+        s_.store->append(session.id, nudge);
+        continue;
       }
       if (session.goal.empty()) break;
       auto lines = str::lines(final_text);  // must stand alone on a line, not be quoted inside a sentence

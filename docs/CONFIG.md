@@ -15,6 +15,7 @@ JSONC is accepted (comments, trailing commas). Any string may use `{env:NAME}` o
   "default_agent": "build",
   "free_fallback": false,                   // opt-in: rate-limited or too-large no-cost model -> the next one (unlisted ids ending ":free" count as no-cost)
   "tunedOnly": true,                        // list and pick only models tuned for shaman (any model works by name)
+  "autoContinue": true,                     // nudge a model that says "Let me..." and stops without doing it (twice per turn at most)
   "deferTools": false,                      // true: send a stub for every tool + tool_search (replaces toolRouting)
   "toolRouting": "soft",                    // default: core tools plus what the request needs, the rest via tool_search; "off" sends all
   "snapshot": true,                         // git-backed /undo of file changes

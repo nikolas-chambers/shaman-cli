@@ -456,6 +456,55 @@ class Ui {
       return true;
     }
     if (cmd == "editor") return editor(), true;
+    if (cmd == "init") {  // as opencode: a fixed prompt that writes or updates AGENTS.md
+      if (busy_) return add_block({Block::notice, "busy; press Esc to stop the current turn"}), true;
+      blocks_.push_back({Block::user, "/init"});
+      start("Look through this project and write (or update) an AGENTS.md at its root for coding agents: what the "
+            "project is, how to build, test and run it, the layout, and the conventions you can see. Keep it short "
+            "and factual.", {});
+      return true;
+    }
+    if (cmd == "status") {
+      add_block({Block::notice,
+                 std::format("shaman {}\nsession  {} ({})\nagent    {}\nmodel    {}\nfolder   {}\nmode     {}\neffort   {}\n"
+                             "messages {}\ntokens   {} in, {} out, ${:.4f}\nMCP      {} servers\nhooks    {}",
+                             kVersion, session_.id, session_.title.empty() ? "untitled" : session_.title, session_.agent,
+                             model_.empty() ? session_.model : model_, app_.root.string(),
+                             permission::to_string(runner_->mode()), runner_->effort().empty() ? "default" : runner_->effort(),
+                             runner_->turns(session_).size(), session_.usage.input, session_.usage.output, session_.cost,
+                             app_.mcp.size(), app_.hooks.describe().size())});
+      return true;
+    }
+    if (cmd == "mcp") {
+      if (app_.mcp.empty()) return add_block({Block::notice, "no MCP servers configured"}), true;
+      std::string out;
+      for (auto& client : app_.mcp) {
+        auto tools = client->list_tools();
+        out += std::format("{}  {}  {} tools\n", client->name(), client->has("tools") ? "connected" : "not connected",
+                           tools ? tools->size() : 0);
+      }
+      return add_block({Block::notice, str::trim(out)}), true;
+    }
+    if (cmd == "hooks") {
+      auto lines = app_.hooks.describe();
+      if (lines.empty()) return add_block({Block::notice, "no hooks configured"}), true;
+      std::string out;
+      for (auto& l : lines) out += l + "\n";
+      return add_block({Block::notice, str::trim(out)}), true;
+    }
+    if (cmd == "memory") {  // the `# note` file, plus the shared totem cards when `totem` is installed
+      auto path = app_.root / ".shaman" / "MEMORY.md";
+      std::string out = "project memory: " + path.string() + "\n";
+      std::ifstream in(path);
+      std::string line;
+      int n = 0;
+      while (n < 30 && std::getline(in, line)) out += line + "\n", ++n;
+      if (n == 0) out += "(empty; add a line with `# note`)\n";
+      if (process::which("totem"))
+        if (auto r = process::shell("totem cards", {.cwd = app_.root, .timeout = std::chrono::seconds(5)}); r && !r->output.empty())
+          out += "\ntotem cards:\n" + r->output;
+      return add_block({Block::notice, str::trim(out)}), true;
+    }
     if (cmd == "revert" || cmd == "fork") {
       if (busy_) return add_block({Block::notice, "busy"}), true;
       bool fork = cmd == "fork";
@@ -612,7 +661,7 @@ class Ui {
                "Up/Down history or command menu · Tab accept menu · PgUp/PgDn scroll · Ctrl-Home/End top/bottom · wheel or finger drag scrolls output · "
                "Esc stop turn · Ctrl-P palette · Ctrl-L models · F2 recent model · Ctrl-E external editor · Ctrl-O tool details · Ctrl-V paste image · Ctrl-C/D quit\n"
                "!cmd runs a shell command (its output goes with your next message) · # note saves to project memory\n"
-               "/new (/clear) /sessions (/resume) /rename <title> /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /redo /revert /fork /compact\n"
+               "/new (/clear) /sessions (/resume) /rename <title> /init /status /mcp /hooks /memory /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /redo /revert /fork /compact\n"
                "/export [md|json|html] /share\n"
                "/cost /todos /details /editor /help /exit /quit, plus custom commands (Ctrl-P)"});
   }
@@ -701,6 +750,12 @@ class Ui {
         {"Share as HTML page", "/share", [this] { session_action("share", ""); }},
         {"Toggle tool details", "Ctrl-O", [this] { details_ = !details_; }},
         {"Clear screen", "", [this] { term_.write("\x1b[2J\x1b[H"); full_redraw_ = dirty_ = true; }},
+        {"Rename session", "/rename", [this] { input_ = "/rename "; cursor_ = input_.size(); }},
+        {"Write AGENTS.md", "/init", [this] { slash("/init"); }},
+        {"Status", "/status", [this] { slash("/status"); }},
+        {"MCP servers", "/mcp", [this] { slash("/mcp"); }},
+        {"Hooks", "/hooks", [this] { slash("/hooks"); }},
+        {"Memory", "/memory", [this] { slash("/memory"); }},
         {"Help", "/help", [this] { help(); }},
         {"Quit", "Ctrl-C", [this] { quit_ = true; }},
     };
@@ -741,7 +796,7 @@ class Ui {
   }
 
   std::vector<std::string> command_names() const {
-    std::vector<std::string> out = {"new", "clear", "rename", "resume", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
+    std::vector<std::string> out = {"new", "clear", "rename", "resume", "init", "status", "mcp", "hooks", "memory", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
                                     "cost", "usage", "todos", "details", "editor", "help", "exit", "quit"};
     for (auto& c : commands_) out.push_back(c.name);
     std::ranges::sort(out);
@@ -1346,7 +1401,8 @@ class Ui {
     for (size_t j = 0; j < blocks.size(); ++j)
       if (blocks[j].index == picker_sel_) { sel_pos = j; break; }
     size_t avail = size_t(std::max(1, h - 4));
-    size_t first = sel_pos, used = 0;
+    // Count the highlighted item's own lines too: a two-line entry would otherwise sit below the box.
+    size_t first = sel_pos, used = blocks.empty() ? 0 : blocks[sel_pos].lines.size();
     while (first > 0) {
       size_t sh = blocks[first - 1].lines.size();
       if (used + sh > avail) break;
@@ -1383,7 +1439,7 @@ class Ui {
       blocks.push_back({i, wrap_item(menu_items_[i].label, menu_items_[i].hint, width)});
 
     size_t first = menu_sel_;
-    size_t used = 0;
+    size_t used = menu_sel_ < blocks.size() ? blocks[menu_sel_].lines.size() : 0;  // the highlight's own lines count too
     while (first > 0) {
       size_t h = blocks[first - 1].lines.size();
       if (used + h > size_t(avail)) break;

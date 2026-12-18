@@ -40,6 +40,14 @@ class Hooks {
   Hooks(const Json& config, std::filesystem::path root);
   bool empty() const { return entries_.empty(); }
   bool has(Event e) const;
+  // One line per configured hook, "Event  matcher  command", for /hooks and /status.
+  std::vector<std::string> describe() const {
+    std::vector<std::string> out;
+    for (auto& e : entries_)
+      out.push_back(std::string(name(e.event)) + "  " + (e.matcher.empty() ? "*" : e.matcher) + "  " +
+                    (e.command.size() > 80 ? e.command.substr(0, 77) + "..." : e.command));
+    return out;
+  }
 
   // `subject` is what the matcher is tested against (the tool name for tool events).
   Outcome run(Event e, const std::string& session_id, const std::string& subject, Json payload) const;

@@ -128,6 +128,9 @@ class Write final : public Tool {
   Output run(const Json& in, Context& ctx) override {
     auto p = ctx.path(in.value("filePath", ""));
     if (!p) return error(p.error().message);
+    // A missing content field usually means the model's reply was cut off mid-call: never write an empty file for it.
+    if (!in.contains("content") || !in["content"].is_string())
+      return error("content is missing (the reply was probably cut off): write the file in smaller parts");
     std::error_code ec;
     bool exists = fs::exists(*p, ec);
     if (exists && ctx.read_files && !ctx.read_files->contains(*p))

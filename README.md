@@ -130,7 +130,7 @@ demand through `tool_search`. Consecutive read-only tools run in parallel. See [
 
 **In a session:** `/goal <objective>` keeps working until the goal is verified; `/revert` goes back to any earlier
 message with files restored; `/fork` branches the conversation; `/context` shows where the context window goes;
-`/effort`, `/mode`, `/theme`, `/undo`, `/compact`, `/usage`, `/copy [code]`, `/paste` (clipboard image, also Ctrl-V),
+`/rename <title>`, `/resume`, `/clear`, `/effort`, `/mode`, `/theme`, `/undo`, `/compact`, `/usage`, `/copy [code]`, `/paste` (clipboard image, also Ctrl-V),
 `/export [--sanitize]`, `/share`, custom commands and MCP prompts (`/server:prompt`). `!command` runs a shell command and sends its
 output with your next message; `# note` saves to project memory. Edits show a coloured diff.
 

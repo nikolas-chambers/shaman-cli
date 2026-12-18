@@ -50,19 +50,41 @@ std::string clip(const std::string& s, size_t width) {
 }
 
 bool unicode() {
+  // Unicode unless asked not to (SHAMAN_ASCII=1) or the locale names another charset (en_US.ISO-8859-1).
+  // No locale at all (Termux, many containers) or C/POSIX still means a modern UTF-8 terminal.
   static const bool yes = [] {
+    if (const char* a = std::getenv("SHAMAN_ASCII"); a && *a && std::string(a) != "0") return false;
     for (auto var : {"LC_ALL", "LC_CTYPE", "LANG"})
       if (const char* v = std::getenv(var); v && *v) {
         auto s = str::lower(v);
-        return s.find("utf-8") != std::string::npos || s.find("utf8") != std::string::npos;
+        if (s == "c" || s == "posix") return true;
+        return s.find('.') == std::string::npos || s.find("utf-8") != std::string::npos || s.find("utf8") != std::string::npos;
       }
-#ifdef _WIN32
-    return true;  // console is switched to UTF-8 at startup
-#else
-    return false;
-#endif
+    return true;
   }();
   return yes;
+}
+
+std::string rule(size_t n) {
+  std::string g = glyph("─", "-"), out;
+  for (size_t i = 0; i < n; ++i) out += g;
+  return out;
+}
+
+std::vector<std::string> hard_wrap(const std::string& text, size_t width) {
+  // Cut by display width at any character, so a cursor position maps to exactly one row and column.
+  std::vector<std::string> rows{""};
+  size_t w = 0;
+  for (size_t i = 0; i < text.size();) {
+    size_t len = 1;
+    unsigned char c = text[i];
+    if (c >= 0xF0) len = 4; else if (c >= 0xE0) len = 3; else if (c >= 0xC0) len = 2;
+    if (w == width) rows.emplace_back(), w = 0;
+    rows.back() += text.substr(i, len);
+    ++w, i += len;
+  }
+  if (w == width && width > 0) rows.emplace_back();  // the cursor after a full row sits on the next one
+  return rows;
 }
 
 std::string glyph(const char* utf8, const char* ascii) { return unicode() ? utf8 : ascii; }
@@ -247,7 +269,7 @@ std::vector<std::string> render_markdown(const std::string& text, size_t width) 
       continue;
     }
     if (t == "---" || t == "***") {
-      out.push_back(std::string(style::dim) + std::string(std::min<size_t>(width, 40), '-') + style::reset);
+      out.push_back(std::string(style::dim) + rule(std::min<size_t>(width, 40)) + style::reset);
       continue;
     }
     auto ls = wrap(inline_md(line), width, std::string(indent, ' '));

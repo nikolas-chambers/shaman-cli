@@ -217,6 +217,7 @@ class Ui {
     dirty_ = true;
     perm_cv_.wait(lock, [&] { return perm_reply_.has_value() || quit_; });
     perm_.reset();
+    dirty_ = true, full_redraw_ = true;  // repaint the rows the box covered
     return perm_reply_.value_or(permission::Reply::reject);
   }
 
@@ -284,7 +285,7 @@ class Ui {
     if (a == "paste") return paste_image();
     if (a == "copy") return copy_last("");
     if (a == "mode") return cycle_mode();
-    if (a == "clear") return term_.write("\x1b[2J");
+    if (a == "clear") { full_redraw_ = dirty_ = true; return term_.write("\x1b[2J"); }
     if (a == "new") return new_session();
     if (a == "scroll:bottom" || a == "scroll:top" || a == "scroll:halfup" || a == "scroll:halfdown") {
       if (a == "scroll:bottom") scroll_ = 0;
@@ -401,9 +402,16 @@ class Ui {
     auto cmd = line.substr(1, sp == std::string::npos ? std::string::npos : sp - 1);
     auto arg = sp == std::string::npos ? "" : str::trim(line.substr(sp + 1));
     if (cmd == "exit" || cmd == "quit") return quit_ = true;
-    if (cmd == "new") return new_session(), true;
+    if (cmd == "new" || cmd == "clear") return new_session(), true;  // /clear: the name other agents use
+    if (cmd == "rename") {
+      if (arg.empty()) return blocks_.push_back({Block::notice, "usage: /rename <new title>"}), dirty_ = true, true;
+      session_.title = arg;
+      app_.store->save(session_);
+      blocks_.push_back({Block::notice, "renamed to: " + arg});
+      return dirty_ = true, true;
+    }
     if (cmd == "help") return help(), true;
-    if (cmd == "sessions") return pick_session(), true;
+    if (cmd == "sessions" || cmd == "resume") return pick_session(), true;
     if (cmd == "models") return pick_model(), true;
     if (cmd == "agents") return pick_agent(), true;
     if (cmd == "model") {
@@ -604,7 +612,7 @@ class Ui {
                "Up/Down history or command menu · Tab accept menu · PgUp/PgDn scroll · Ctrl-Home/End top/bottom · wheel or finger drag scrolls output · "
                "Esc stop turn · Ctrl-P palette · Ctrl-L models · F2 recent model · Ctrl-E external editor · Ctrl-O tool details · Ctrl-V paste image · Ctrl-C/D quit\n"
                "!cmd runs a shell command (its output goes with your next message) · # note saves to project memory\n"
-               "/new /sessions /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /redo /revert /fork /compact\n"
+               "/new (/clear) /sessions (/resume) /rename <title> /models /model <id> /agents /agent <name> /mode <m> /effort <e> /theme /context /copy [code] /paste /goal <text> /undo /redo /revert /fork /compact\n"
                "/export [md|json|html] /share\n"
                "/cost /todos /details /editor /help /exit /quit, plus custom commands (Ctrl-P)"});
   }
@@ -692,7 +700,7 @@ class Ui {
         {"Export as Markdown", "/export", [this] { session_action("export", ""); }},
         {"Share as HTML page", "/share", [this] { session_action("share", ""); }},
         {"Toggle tool details", "Ctrl-O", [this] { details_ = !details_; }},
-        {"Clear screen", "", [this] { term_.write("\x1b[2J\x1b[H"); }},
+        {"Clear screen", "", [this] { term_.write("\x1b[2J\x1b[H"); full_redraw_ = dirty_ = true; }},
         {"Help", "/help", [this] { help(); }},
         {"Quit", "Ctrl-C", [this] { quit_ = true; }},
     };
@@ -733,7 +741,7 @@ class Ui {
   }
 
   std::vector<std::string> command_names() const {
-    std::vector<std::string> out = {"new", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
+    std::vector<std::string> out = {"new", "clear", "rename", "resume", "goal", "mode", "effort", "theme", "context", "mouse", "paste", "copy", "revert", "fork", "sessions", "models", "model", "agents", "agent", "undo", "compact", "export", "share",
                                     "cost", "usage", "todos", "details", "editor", "help", "exit", "quit"};
     for (auto& c : commands_) out.push_back(c.name);
     std::ranges::sort(out);
@@ -1185,7 +1193,7 @@ class Ui {
     auto input_lines = str::split(input_, '\n');
     std::vector<std::string> in_rows;
     for (size_t i = 0; i < input_lines.size(); ++i)
-      for (auto& l : wrap(input_lines[i], width - 2)) in_rows.push_back(l);
+      for (auto& l : hard_wrap(input_lines[i], width - 2)) in_rows.push_back(l);  // matches the cursor maths below
     if (in_rows.empty()) in_rows.push_back("");
     int in_h = std::min<int>(int(in_rows.size()), 8);
     int body_h = std::max(1, sz.rows - in_h - 3);  // header (one row), status line, border: never more rows than the screen
@@ -1197,10 +1205,23 @@ class Ui {
 
     // Every row is placed explicitly and clipped to the width, so nothing can
     // wrap or scroll the screen whatever the terminal thinks a glyph's width is.
+    // Only rows that changed since the last frame are written: a spinner tick then rewrites the status
+    // row alone instead of repainting the transcript under an open dialog (which made it flicker).
+    if (sz.rows != last_size_.rows || sz.cols != last_size_.cols) full_redraw_ = true, last_size_ = sz;
+    if (full_redraw_) last_rows_.clear();
+    last_rows_.resize(size_t(std::max(0, sz.rows)));
+    bool covered_changed = false;  // did a row under the open dialog change?
     std::string out = "\x1b[?25l";
     int row = 0;
     auto put = [&](const std::string& line) {
-      out += std::format("\x1b[{};1H", ++row) + clip(line, size_t(sz.cols)) + R + "\x1b[K";
+      std::string text = clip(line, size_t(sz.cols)) + R;
+      ++row;
+      if (row - 1 < int(last_rows_.size())) {
+        if (last_rows_[size_t(row - 1)] == text) return;
+        last_rows_[size_t(row - 1)] = text;
+      }
+      if (row >= overlay_top_ && row < overlay_top_ + overlay_h_) covered_changed = true;
+      out += std::format("\x1b[{};1H", row) + text + "\x1b[K";
     };
     auto* agent = app_.agents->find(session_.agent);
     std::string agent_color(theme().accent);
@@ -1227,7 +1248,7 @@ class Ui {
       for (int i = 0; i < body_h; ++i) {
         bool on_thumb = i == body_h - 1 - thumb;
         out += std::format("\x1b[{};{}H{}{}{}", i + 2, sz.cols, on_thumb ? std::string(theme().accent) : std::string(DIM),
-                           on_thumb ? glyph("█", "#") : glyph("│", "|"), R);
+                           on_thumb ? glyph("┃", "#") : glyph("│", "|"), R);
       }
     }
     static const char* spinner[] = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
@@ -1247,7 +1268,7 @@ class Ui {
     auto status_line = clip(status, size_t(std::max(1, avail)));
     int pad = sz.cols - 1 - int(display_width(status_line)) - right_w;
     put(status_line + std::string(size_t(std::max(0, pad)), ' ') + right_status);
-    put(std::string(DIM) + std::string(size_t(sz.cols - 1), '-'));
+    put(std::string(DIM) + rule(size_t(sz.cols)));
 
     // Input rows; compute the cursor's row/col.
     int start_row = std::max(0, int(in_rows.size()) - in_h);
@@ -1265,10 +1286,20 @@ class Ui {
     int input_top = sz.rows - in_h + 1;
     int cur_row = input_top + std::clamp(crow - start_row, 0, in_h - 1);
 
-    if (perm_) out += overlay_permission(sz);
-    else if (!picker_title_.empty() || question_open_) out += overlay_picker(sz);
-    else {
-      out += inline_menu(sz, input_top);
+    full_redraw_ = false;
+    std::string overlay = perm_ ? overlay_permission(sz) : (!picker_title_.empty() || question_open_) ? overlay_picker(sz) : "";
+    if (!overlay.empty()) {
+      // Redraw the dialog only when it changed or something under it was rewritten.
+      if (overlay != last_overlay_ || covered_changed) out += overlay;
+      last_overlay_ = overlay;
+    } else {
+      if (!last_overlay_.empty()) {  // a dialog just closed: repaint everything it covered next frame
+        last_overlay_.clear(), overlay_top_ = overlay_h_ = 0, full_redraw_ = true, dirty_ = true;
+      }
+      auto menu = inline_menu(sz, input_top);
+      out += menu;
+      if (!last_menu_.empty() && menu != last_menu_) full_redraw_ = dirty_ = true;  // repaint what a closing menu covered
+      last_menu_ = menu;
       out += std::format("\x1b[{};{}H\x1b[?25h", cur_row, ccol + 3);
     }
     term_.write(out);
@@ -1278,7 +1309,8 @@ class Ui {
   std::string box(Size sz, int w, int h, const std::string& title, const std::vector<std::string>& rows) {
     int top = std::max(1, (sz.rows - h) / 2), left = std::max(1, (sz.cols - w) / 2);
     std::string out = std::format("\x1b[{};{}H{}{}{}{}{} {}{}{}", top, left, theme().accent, glyph("╭─ ", "+- "), BOLD, title, R + std::string(theme().accent),
-                                  std::string(size_t(std::max(0, w - 5 - int(display_width(title)))), '-'), glyph("╮", "+"), R);
+                                  rule(size_t(std::max(0, w - 5 - int(display_width(title))))), glyph("╮", "+"), R);
+    overlay_top_ = top, overlay_h_ = h;
     for (int i = 0; i < h - 2; ++i) {
       auto row = i < int(rows.size()) ? rows[i] : "";
       // Tabs and other control characters move the cursor without overwriting, letting the screen behind show
@@ -1290,7 +1322,7 @@ class Ui {
       out += std::format("\x1b[{};{}H{}{}{} {}{} {}{}{}", top + 1 + i, left, theme().accent, glyph("│", "|"), R, clip(row, size_t(w - 4)),
                          std::string(size_t(std::max(0, padn)), ' '), theme().accent, glyph("│", "|"), R);
     }
-    out += std::format("\x1b[{};{}H{}{}{}{}{}", top + h - 1, left, theme().accent, glyph("╰", "+"), std::string(size_t(w - 2), '-'), glyph("╯", "+"), R);
+    out += std::format("\x1b[{};{}H{}{}{}{}{}", top + h - 1, left, theme().accent, glyph("╰", "+"), rule(size_t(w - 2)), glyph("╯", "+"), R);
     return out;
   }
 
@@ -1440,6 +1472,12 @@ class Ui {
   int scroll_speed_ = 3;
   bool scroll_accel_ = false, scroll_invert_ = false;
   bool details_ = false, dirty_ = true, quit_ = false;
+  bool full_redraw_ = true;              // next frame rewrites every row
+  std::vector<std::string> last_rows_;   // rows as last written, to skip unchanged ones
+  std::string last_overlay_;             // the open dialog as last drawn
+  std::string last_menu_;                // the inline menu as last drawn
+  int overlay_top_ = 0, overlay_h_ = 0;  // rows the open dialog covers
+  Size last_size_{};
   std::chrono::steady_clock::time_point turn_start_;
   std::atomic<bool> busy_{false}, cancel_{false};
   unsigned spin_ = 0;

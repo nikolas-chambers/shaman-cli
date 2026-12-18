@@ -13,6 +13,8 @@ std::string clip(const std::string& styled, size_t width);  // cut to width, kee
 // False when the terminal's locale isn't UTF-8; the UI then draws ASCII only.
 bool unicode();
 std::string glyph(const char* utf8, const char* ascii);
+std::string rule(size_t n);  // a horizontal line of n cells (─, or - in ASCII mode)
+std::vector<std::string> hard_wrap(const std::string& text, size_t width);  // plain text cut at exactly `width` cells
 std::vector<std::string> wrap(const std::string& styled, size_t width, const std::string& indent = "");
 
 // Render Markdown (headings, lists, quotes, fenced code, **bold**, *italic*,

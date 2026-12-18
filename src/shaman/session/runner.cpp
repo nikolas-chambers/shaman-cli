@@ -492,8 +492,15 @@ Result<Runner::Turn> Runner::complete(provider::Resolved& model, const ChatReque
           for (auto& f : s_.providers->free_fallbacks(model.ref()))
             if (std::ranges::find(chain, f) == chain.end()) chain.push_back(f);
         }
-        events.notice(std::format("{}: request too large for this model{}", model.ref(),
-                                  m + 1 < chain.size() ? "; trying another" : ""));
+        if (m + 1 < chain.size()) {
+          events.notice(std::format("{}: request too large for this model; trying another", model.ref()));
+        } else {
+          // Last model: say how big the request was and name a tuned model with more room.
+          auto better = s_.providers->best_tuned(model.ref());
+          events.notice(std::format("{}: request too large for this model (about {}K tokens){}", model.ref(),
+                                    (request_tokens(work) + 500) / 1000,
+                                    better ? std::format("; try `-m {}`", *better) : std::string()));
+        }
         break;
       }
       // Never retry once output reached the user; that would duplicate it.

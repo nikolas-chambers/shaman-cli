@@ -30,7 +30,7 @@
   &quot;default_agent&quot;: &quot;build&quot;,
   &quot;free_fallback&quot;: false,                   // opt-in: rate-limited or too-large no-cost model -&gt; the next one (unlisted ids ending &quot;:free&quot; count as no-cost)
   &quot;tunedOnly&quot;: true,                        // list and pick only models tuned for shaman (any model works by name)
-  &quot;autoContinue&quot;: true,                     // nudge a model that says &quot;Let me...&quot; and stops without doing it (twice per turn at most)
+  &quot;autoContinue&quot;: true,                     // nudge a model that stops mid-task: &quot;Let me...&quot; with no action, or an empty reply after a tool (twice per turn at most)
   &quot;deferTools&quot;: false,                      // true: send a stub for every tool + tool_search (replaces toolRouting)
   &quot;toolRouting&quot;: &quot;soft&quot;,                    // default: core tools plus what the request needs, the rest via tool_search; &quot;off&quot; sends all
   &quot;snapshot&quot;: true,                         // git-backed /undo of file changes

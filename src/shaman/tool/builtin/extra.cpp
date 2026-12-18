@@ -74,7 +74,8 @@ class MultiEdit final : public Tool {
   Output run(const Json& in, Context& ctx) override {
     auto p = ctx.path(in.value("filePath", ""));
     if (!p) return error(p.error().message);
-    if (ctx.read_files && !ctx.read_files->contains(*p)) return error("read the file before editing it");
+    if (ctx.read_files && !ctx.read_files->contains(*p)) // Say exactly how to recover, so a model fixes it in one step (shell output does not count as a read).
+      return error("read " + rel(ctx, *p) + " with the read tool first (a shell cat does not count), then retry this edit");
     auto content = read_all(*p);
     if (!content) return error("file not found: " + p->string());
     auto edits = in.value("edits", Json::array());

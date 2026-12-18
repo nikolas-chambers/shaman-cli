@@ -176,7 +176,8 @@ class Edit final : public Tool {
       out.diff = diff::unified("", new_text, rel(ctx, *p));
       return out;
     }
-    if (ctx.read_files && !ctx.read_files->contains(*p)) return error("read the file before editing it");
+    if (ctx.read_files && !ctx.read_files->contains(*p)) // Say exactly how to recover, so a model fixes it in one step (shell output does not count as a read).
+      return error("read " + rel(ctx, *p) + " with the read tool first (a shell cat does not count), then retry this edit");
     auto content = read_all(*p);
     if (!content) return error("file not found: " + p->string());
     auto updated = apply_edit(*content, old_text, new_text, in.value("replaceAll", false));

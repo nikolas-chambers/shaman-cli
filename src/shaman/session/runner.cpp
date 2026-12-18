@@ -672,7 +672,12 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
 
   auto t0 = std::chrono::steady_clock::now();
   log::trace("tool_call", {{"id", call.id}, {"name", call.name}, {"input", call.input}});
-  auto out = t->run(input, ctx);
+  tool::Output out;
+  try {
+    out = t->run(input, ctx);
+  } catch (const std::exception& e) {  // a malformed argument must fail the call, never the whole agent
+    out = tool::error(std::string("tool failed: ") + e.what() + "; check the arguments against the tool's schema");
+  }
   if (full_specs_.contains(call.name)) load_tool(call.name);  // used without loading: keep it at hand
   if (call.name == "bash" && input.value("background", false))
     for (auto job : {"bash_output", "bash_input", "bash_kill"}) load_tool(job);

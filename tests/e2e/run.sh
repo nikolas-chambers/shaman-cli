@@ -128,6 +128,7 @@ check "websearch tool"       "https://example.com/docs"   env SHAMAN_SEARCH_URL=
 # --- new tools ----------------------------------------------------------------
 printf 'alpha\nbeta\ngamma\n' > multi.txt
 check "write without content"  "content is missing"         "$shaman" run --yolo 'call write {"filePath":"empty.txt"}'
+check "todos as a JSON string"  "tool said: [ ] x"          "$shaman" run --yolo 'call todowrite {"todos":"[{\"content\":\"x\",\"status\":\"pending\"}]"}'
 check "edit needs a read"     "with the read tool first" "$shaman" run --yolo 'call multiedit {"filePath":"multi.txt","edits":[{"oldString":"alpha","newString":"A"}]}'
 "$shaman" run --yolo read multi.txt </dev/null >/dev/null 2>&1
 check "multiedit atomic"     "edit 2 failed"              "$shaman" run -c --yolo 'call multiedit {"filePath":"multi.txt","edits":[{"oldString":"alpha","newString":"A"},{"oldString":"nope","newString":"x"}]}'

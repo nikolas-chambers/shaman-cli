@@ -56,6 +56,17 @@ Json adapt_input(const Json& schema, Json input) {
           }
       if (name != key && (input.contains(name) || out.contains(name))) name = key;  // never overwrite a real value
     }
+    // A list or object sent as a JSON string ("todos": "[{...}]"): decode it when the schema wants that type.
+    if (value.is_string() && props.contains(name) && props[name].is_object()) {
+      std::string want = props[name].value("type", "");
+      if (want == "array" || want == "object") {
+        Json parsed = Json::parse(value.get<std::string>(), nullptr, false);
+        if (!parsed.is_discarded() && (want == "array" ? parsed.is_array() : parsed.is_object())) {
+          out[name] = parsed;
+          continue;
+        }
+      }
+    }
     out[name] = value;
   }
   return out;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(shaman-cli VERSION 0.2.2 LANGUAGES CXX)
+project(shaman-cli VERSION 0.2.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +64,7 @@ add_custom_command(
 add_library(shaman_core STATIC ${SHAMAN_SOURCES} ${SHAMAN_WEB_CPP} ${SHAMAN_SKILLS_CPP} ${SHAMAN_TUNED_CPP}
             third_party/qrcodegen/qrcodegen.cpp)  # MIT, Project Nayuki: QR codes for `serve --pair`
 target_include_directories(shaman_core PUBLIC src PRIVATE third_party/qrcodegen)
+target_compile_definitions(shaman_core PUBLIC SHAMAN_VERSION="${PROJECT_VERSION}")  # the one place the version is set: project() above
 target_link_libraries(shaman_core PUBLIC CURL::libcurl nlohmann_json::nlohmann_json)
 if(NOT WIN32)
   target_link_libraries(shaman_core PUBLIC OpenSSL::Crypto)

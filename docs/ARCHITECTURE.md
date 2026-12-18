@@ -85,3 +85,7 @@ every UI but never sent to the model.
   `permission::Rules`.
 - Files on disk are written atomically (temp + rename) or append-only.
 - Logging goes through `log::debug(Cat, ...)` so every subsystem can be switched on alone.
+
+## Releases
+
+Set the version in `project()` in `CMakeLists.txt`, the only place it lives (`version.hpp` reads it). Push a tag `vX.Y.Z`: CI builds every platform and publishes the release with `SHA256SUMS`. If a runner never starts (cancelled, no steps), rerun the failed jobs.

@@ -67,18 +67,55 @@ class Bash final : public Tool {
   }
 };
 
-std::string html_to_text(std::string html) {
-  static const std::regex drop(R"(<(script|style|noscript|svg)[^>]*>[\s\S]*?</\1>)", std::regex::icase);
-  static const std::regex block(R"(<(br|/p|/div|/li|/h[1-6]|/tr)[^>]*>)", std::regex::icase);
-  static const std::regex tags(R"(<[^>]+>)");
-  static const std::regex blank(R"(\n\s*\n\s*\n+)");
-  html = std::regex_replace(html, drop, "");
-  html = std::regex_replace(html, block, "\n");
-  html = std::regex_replace(html, tags, "");
+// A linear scan, not std::regex: libstdc++'s regex recurses per character and overflows the stack on big pages.
+std::string html_to_text(const std::string& html) {
+  auto lower = [](std::string_view v) {
+    std::string out(v);
+    for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+  };
+  std::string text;
+  text.reserve(html.size() / 2);
+  size_t i = 0;
+  while (i < html.size()) {
+    if (html[i] != '<') {
+      text += html[i++];
+      continue;
+    }
+    if (html.compare(i, 4, "<!--") == 0) {  // comment
+      auto end = html.find("-->", i + 4);
+      i = end == std::string::npos ? html.size() : end + 3;
+      continue;
+    }
+    auto close = html.find('>', i);
+    if (close == std::string::npos) break;
+    size_t n = i + 1;
+    while (n < close && (std::isalnum(static_cast<unsigned char>(html[n])) || html[n] == '/')) ++n;
+    auto name = lower(std::string_view(html).substr(i + 1, n - i - 1));
+    i = close + 1;
+    if (name == "script" || name == "style" || name == "noscript" || name == "svg") {  // drop the contents too
+      auto end = lower(std::string_view(html).substr(i)).find("</" + name);
+      i = end == std::string::npos ? html.size() : html.find('>', i + end);
+      i = i == std::string::npos ? html.size() : i + 1;
+      continue;
+    }
+    static const std::string blocks[] = {"br", "br/", "/p", "/div", "/li", "/tr", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6"};
+    if (std::find(std::begin(blocks), std::end(blocks), name) != std::end(blocks)) text += '\n';
+  }
   for (auto [from, to] : {std::pair{"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""},
                           {"&#39;", "'"}, {"&nbsp;", " "}})
-    html = str::replace_all(html, from, to);
-  return std::regex_replace(html, blank, "\n\n");
+    text = str::replace_all(text, from, to);
+  std::string out;  // at most one blank line in a row
+  int blanks = 0;
+  for (auto& line : str::split(text, '\n')) {
+    if (str::trim(line).empty()) {
+      if (++blanks == 1 && !out.empty()) out += '\n';
+      continue;
+    }
+    blanks = 0;
+    out += line + '\n';
+  }
+  return out;
 }
 
 class WebFetch final : public Tool {

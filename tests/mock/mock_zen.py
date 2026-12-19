@@ -187,6 +187,15 @@ def make_handler(args):
                 event(finish="stop", usage=usage)
             elif prompt == "emptystall":
                 tool_call("glob", {"pattern": "*.nothing"})
+            elif prompt in ("cutoff", "cutoff forever") or "cut off at the output limit" in prompt and "cutoff forever" in all_user_text:
+                event({"content": "I'll write the exam"})  # the limit came in the middle of a tool call, which is lost
+                event(finish="length", usage=usage)
+            elif "cut off at the output limit" in prompt:
+                event({"content": "done in smaller parts"})
+                event(finish="stop", usage=usage)
+            elif prompt == "cutcall" and last["role"] != "tool":
+                event({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "write", "arguments": '{"filePath": "half.txt", "content": "ab'}}]})
+                event(finish="length", usage=usage)
             elif prompt == "stall":  # announces a step and stops without a tool call
                 event({"content": "Let me check the files."})
                 event(finish="stop", usage=usage)

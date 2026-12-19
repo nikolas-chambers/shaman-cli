@@ -900,6 +900,7 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
 
   std::string final_text;
   int goal_checks = 0, stop_blocks = 0, stall_nudges = 0;
+  int cut_replies = 0;  // in a row
   const int max_goal_checks = int(s_.config->raw.value("goal_max_rounds", 5));
   for (int step = 1; step <= agent->max_steps; ++step) {
     if (tools_changed_) configure();
@@ -932,6 +933,22 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
     final_text = turn->message.text();
 
     auto calls = turn->message.tool_calls();
+    // A reply that hit the output limit is not finished, even when it looks like it: the call it was writing is lost.
+    const bool cut = turn->finish == Finish::length;
+    if (!cut) cut_replies = 0;
+    else if (++cut_replies > 3) {
+      s_.store->save(session);
+      return fail(std::format("{} hit its output limit {} times in a row; raise \"maxTokens\" for this model or ask for smaller steps",
+                              model->ref(), cut_replies));
+    }
+    if (cut) events.notice(std::format("reply cut off at the output limit ({} tokens); continuing ({}/3)", turn->usage.output, cut_replies));
+    if (cut && calls.empty()) {
+      auto nudge = Message::user("Your reply was cut off at the output limit, so anything after it is lost. Continue from there. "
+                                 "If you were writing a file, write it in smaller parts: the first part with write, then add each next part with edit.");
+      messages.push_back(nudge);
+      s_.store->append(session.id, nudge);
+      continue;
+    }
     if (calls.empty()) {
       if (s_.hooks && session.parent_id.empty() && stop_blocks < 3 && s_.hooks->has(hooks::Event::stop)) {
         auto o = s_.hooks->run(hooks::Event::stop, session.id, "",
@@ -1012,7 +1029,10 @@ Result<std::string> Runner::prompt(Info& session, const std::string& input_text,
           results.parts.push_back(ToolResultPart{call.id, call.name, "cancelled by user", true});
         else {
           events.tool_start(call);
-          finish_tool(call, run_tool(call, *agent, session, events));
+          finish_tool(call, cut && call.input.contains("__invalid_json")
+                                ? tool::error("this call was cut off at the output limit and did not run. Use smaller parts: the first part of a "
+                                              "file with write, then add each next part with edit")
+                                : run_tool(call, *agent, session, events));
         }
       }
       i += n;

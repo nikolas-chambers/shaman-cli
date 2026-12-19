@@ -66,6 +66,10 @@ export SHAMAN_ZEN_URL="$url"
 check "plain reply"          "echo: hello"                "$shaman" run hello
 check "stalled model nudged"  "done after nudge"           "$shaman" run stall
 check "empty reply nudged"    "done after empty nudge"     "$shaman" run emptystall
+check "cut-off reply goes on" "done in smaller parts"     "$shaman" run cutoff
+check "cut-off reply is said" "cut off at the output limit" bash -c "'$shaman' run cutoff 2>&1"
+check "cut off again and again" "exit=1"                  bash -c "'$shaman' run 'cutoff forever' 2>&1; echo exit=\$?"
+check "cut-off call never runs" "did not run"             bash -c "'$shaman' run --yolo --format json cutcall; ls half.txt 2>&1"
 check "autoContinue off"     "Let me check the files."    env SHAMAN_CONFIG_CONTENT='{"autoContinue":false}' "$shaman" run stall
 check "short prompt cap"     "8192"                       bash -c "python3 -c \"
 import json
@@ -441,6 +445,7 @@ check "github install"       "Wrote .github/workflows/shaman.yml" "$shaman" gith
 check "serve --pair"         "token="                     bash -c "timeout 2 '$shaman' serve --pair --port 0 2>&1 | grep -E 'listening on http://0.0.0.0|/\?token=' | tail -1"
 check "update notice in /info" '"update":"v9.9.9"'         bash -c "env -u SHAMAN_NO_UPDATE_CHECK SHAMAN_UPDATE_API='$url' SHAMAN_HOME='$tmp/uphome' '$shaman' serve --port 0 > '$tmp/up.out' 2>&1 & p=\$!; for i in \$(seq 50); do grep -q 'listening on' '$tmp/up.out' 2>/dev/null && break; sleep 0.1; done; sleep 1; curl -s --noproxy '*' \$(awk '/listening on/ {print \$5}' '$tmp/up.out')/info; kill \$p"
 check "upgrade check"        "v9.9.9 is available"        env SHAMAN_UPDATE_API="$url" "$shaman" upgrade --check
+check "tui update notice"    "update notice ok"           env -u SHAMAN_NO_UPDATE_CHECK SHAMAN_UPDATE_API="$url" SHAMAN_HOME="$tmp/uptui" SHAMAN_CONFIG_CONTENT='{"tunedOnly":false}' python3 "$repo/tests/e2e/tui_smoke.py" "$shaman" update
 check "tui smoke"            "tui ok"                     env SHAMAN_CONFIG_CONTENT='{"tunedOnly":false}' python3 "$repo/tests/e2e/tui_smoke.py" "$shaman"
 
 start_mock credit --remaining-credits 0.0005

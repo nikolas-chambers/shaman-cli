@@ -117,15 +117,17 @@ std::optional<std::string> newer_version(bool enabled) {
   auto cache = paths::cache_dir() / "update-check.json";
   auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
   std::string latest, skip;
+  bool known = false;
   try {
     std::ifstream in(cache);
     if (in) {
       auto j = Json::parse(in);
       skip = j.value("skip", "");
-      if (now - j.value("checked", int64_t(0)) < 24 * 3600) latest = j.value("latest", "");
+      latest = j.value("latest", "");
+      known = now - j.value("checked", int64_t(0)) < (latest.empty() ? 3600 : 24 * 3600);  // a failed check is repeated after an hour
     }
   } catch (...) {}
-  if (latest.empty()) {
+  if (!known) {
     const char* repo_env = std::getenv("SHAMAN_UPDATE_REPO");
     const char* api_env = std::getenv("SHAMAN_UPDATE_API");
     http::Request req;
@@ -141,7 +143,7 @@ std::optional<std::string> newer_version(bool enabled) {
     }
     std::error_code ec;
     fs::create_directories(cache.parent_path(), ec);
-    std::ofstream(cache) << Json{{"checked", now}, {"latest", latest}, {"skip", skip}}.dump();  // also caches "none", so offline stays quiet
+    std::ofstream(cache) << Json{{"checked", now}, {"latest", latest}, {"skip", skip}}.dump();  // offline keeps what was known
   }
   if (latest.empty() || latest == skip || compare_versions(latest, kVersion) <= 0) return std::nullopt;
   return latest;

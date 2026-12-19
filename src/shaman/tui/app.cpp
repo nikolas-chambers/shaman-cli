@@ -119,8 +119,8 @@ class Ui {
     std::thread([this, enabled = app_.config.raw.value("update_check", true)] {  // quiet, daily, in the background
       if (auto v = update::newer_version(enabled)) {
         std::lock_guard lock(mu_);
-        if (busy_ || !picker_items_.empty()) {  // never interrupt: a notice instead
-          blocks_.push_back({Block::notice, std::format("shaman {} is available (you have {}): run `shaman upgrade`", *v, kVersion)});
+        if (busy_ || opts_.prompt || !picker_items_.empty()) {  // never interrupt: a notice after the turn, where it is seen
+          update_tag_ = *v;
         } else {  // as Codex does: offer the update, with a way to skip this release
           auto tag = *v;
           open_picker(std::format("shaman {} is available (you have {})", tag, kVersion),
@@ -139,6 +139,11 @@ class Ui {
       if (busy_) ++spin_;
       std::lock_guard lock(mu_);
       if (k.type != KeyType::none) on_key(k);
+      if (!update_tag_.empty() && !busy_ && picker_items_.empty()) {
+        blocks_.push_back({Block::notice, std::format("shaman {} is available (you have {}): run `shaman upgrade`", update_tag_, kVersion)});
+        update_tag_.clear();
+        dirty_ = true;
+      }
     }
     if (worker_.joinable()) {
       cancel_ = true;
@@ -1547,6 +1552,7 @@ class Ui {
   Size last_size_{};
   std::chrono::steady_clock::time_point turn_start_;
   std::atomic<bool> busy_{false}, cancel_{false};
+  std::string update_tag_;  // a newer release, to be said when the running turn is over
   unsigned spin_ = 0;
   std::string activity_ = "thinking";
   std::thread worker_;

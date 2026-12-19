@@ -139,7 +139,9 @@ void OpenAIChatDecoder::finish(const EventSink& sink) {
   for (size_t index = 0; index < calls_.size(); ++index) {
     auto& c = calls_[index];
     Json input = Json::object();
-    if (!c.args.empty()) {
+    if (c.args.empty() && finish_ == Finish::length) {
+      input = {{"__invalid_json", ""}};  // cut off before its arguments
+    } else if (!c.args.empty()) {
       try {
         input = Json::parse(c.args);
       } catch (...) {

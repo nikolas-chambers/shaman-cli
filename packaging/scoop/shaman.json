@@ -1,12 +1,12 @@
 {
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Coding agent for your terminal: your link between worlds",
   "homepage": "https://nikolas-chambers.github.io/shaman-cli/",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/nikolas-chambers/shaman-cli/releases/download/v0.2.3/shaman-windows-x64.exe#/shaman.exe",
-      "hash": "2af1331ecacfdaf3242f103f8e910d05a9bf2c85ce2d4da590764d68a6137d41"
+      "url": "https://github.com/nikolas-chambers/shaman-cli/releases/download/v0.2.4/shaman-windows-x64.exe#/shaman.exe",
+      "hash": "fa84f5af6d1bafdf42a20d5b583e907425718a7ac105e10efc7b307a4acb6f2e"
     }
   },
   "bin": "shaman.exe",

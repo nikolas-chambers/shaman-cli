@@ -325,6 +325,8 @@ check "symbols find"         "shop.py:2  function total"  "$shaman" run 'call sy
 check "debug index"          "symbols in"                 "$shaman" debug index Cart
 # --- hooks ---------------------------------------------------------------------
 check "hook blocks a tool"   "blocked by hook: no shell today" env SHAMAN_CONFIG_CONTENT='{"hooks":{"PreToolUse":[{"matcher":"bash","command":"echo no shell today >&2; exit 2"}]}}' "$shaman" run 'run echo hi'
+echo '{"hookSpecificOutput":{"additionalContext":"NOTE-77"}}' > "$tmp/note.json"
+check "hook reminds a tool call" "NOTE-77"           env SHAMAN_CONFIG_CONTENT='{"hooks":{"PreToolUse":[{"matcher":"glob","command":"cat '"$tmp"'/note.json"}]}}' "$shaman" run --format json 'call glob {"pattern":"*.x"}'
 check "hook gets tool json"  '"tool_response"'            bash -c "SHAMAN_CONFIG_CONTENT='{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"glob\",\"command\":\"cat > $tmp/post.json\"}]}}' '$shaman' run 'call glob {\"pattern\":\"*.x\"}' >/dev/null 2>&1; cat '$tmp/post.json'"
 check "hook adds context"    "HOOK-CTX-42"                env SHAMAN_CONFIG_CONTENT='{"hooks":{"UserPromptSubmit":[{"command":"echo HOOK-CTX-42"}]}}' "$shaman" run hello
 check "hook rejects prompt"  "prompt blocked by hook: nope" env SHAMAN_CONFIG_CONTENT='{"hooks":{"UserPromptSubmit":[{"command":"echo nope >&2; exit 2"}]}}' "$shaman" run hello

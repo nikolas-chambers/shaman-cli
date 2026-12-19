@@ -33,6 +33,7 @@ class Terminal {
   // Mouse wheel reporting (SGR). Off by default: while on, selecting text needs Shift in most terminals.
   void enable_mouse(bool on);
   void flush();
+  void restore();  // back to the normal screen and input mode; the destructor does it too
 
  private:
   bool ok_ = false;

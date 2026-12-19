@@ -579,10 +579,12 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     if (before.block) return tool::error("blocked by plugin: " + *before.block);
     input = before.input;
   }
+  std::string hook_note;  // a PreToolUse hook's additionalContext, added to the result for the model
   if (s_.hooks && s_.hooks->has(hooks::Event::pre_tool_use)) {
     auto o = s_.hooks->run(hooks::Event::pre_tool_use, session.id, call.name, {{"tool_name", call.name}, {"tool_input", input}});
     for (auto& e : o.errors) events.notice("hook: " + e);
     if (o.block) return tool::error("blocked by hook: " + o.reason);
+    hook_note = str::trim(o.context);
   }
 
   tool::Context ctx;
@@ -696,6 +698,7 @@ tool::Output Runner::run_tool(const ToolCallPart& call, const agent::Agent& agen
     for (auto& e : o.errors) events.notice("hook: " + e);
     if (o.block) out.text += "\n\nHook feedback: " + o.reason;  // shown to the model so it can react
   }
+  if (!hook_note.empty()) out.text += "\n\n" + hook_note;
   auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
   if (!out.is_error && call.name == "memory" && input.value("action", "") == "add") {
     context::Session shared(s_.config->memory_providers, s_.mcp_clients, s_.config->raw.value("redact_secrets", true));

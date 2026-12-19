@@ -50,7 +50,9 @@ Terminal::Terminal() {
   flush();
 }
 
-Terminal::~Terminal() {
+Terminal::~Terminal() { restore(); }
+
+void Terminal::restore() {
   if (!ok_) return;
   if (mouse_) write("\x1b[?1000l\x1b[?1006l");
   write("\x1b[?2004l\x1b[?25h\x1b[?1049l");
@@ -61,6 +63,7 @@ Terminal::~Terminal() {
 #else
   tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_orig);
 #endif
+  ok_ = false;
 }
 
 Size Terminal::size() const {

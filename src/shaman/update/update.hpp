@@ -21,7 +21,7 @@ int upgrade(const std::string& version, bool check_only, std::ostream& out = std
 void skip_version(const std::string& tag);
 
 // The latest release tag when it is newer than this build. Checks GitHub at most once a day (cached under the
-// cache dir, 3 s timeout) and never when "update_check" is false or SHAMAN_NO_UPDATE_CHECK is set. Blocking:
+// cache dir, 15 s timeout) and never when "update_check" is false or SHAMAN_NO_UPDATE_CHECK is set. Blocking:
 // call it from a background thread. A skipped version is not reported.
 std::optional<std::string> newer_version(bool enabled = true);
 

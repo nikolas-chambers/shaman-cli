@@ -18,7 +18,8 @@ namespace shaman::hooks {
 //   }
 //
 // Each command gets the event as JSON on stdin (and SHAMAN_* environment variables). Exit 0 lets things
-// proceed (for UserPromptSubmit and SessionStart, stdout is added to the model's context); exit 2 blocks,
+// proceed (for UserPromptSubmit and SessionStart, stdout is added to the model's context; a PreToolUse hook's
+// JSON additionalContext is added to the tool's result); exit 2 blocks,
 // and stderr says why: the tool call is refused, the prompt is rejected, or for Stop the agent keeps
 // working. Any other exit code is reported and ignored. A command may also print
 // {"decision": "block", "reason": "..."} on stdout instead of exiting 2.

@@ -142,6 +142,17 @@ class Ui {
     }
     if (worker_.joinable()) {
       cancel_ = true;
+      {
+        std::lock_guard lock(mu_);
+        perm_cv_.notify_all();  // an open permission or question dialog must not hold the exit
+      }
+      // Cancel stops the model call, but not a hook, snapshot or memory lookup: do not make the user wait for those.
+      for (int i = 0; busy_ && i < 30; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      if (busy_) {
+        save_history();
+        term_.restore();
+        std::_Exit(0);
+      }
       worker_.join();
     }
     save_history();

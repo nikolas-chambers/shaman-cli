@@ -132,7 +132,7 @@ std::optional<std::string> newer_version(bool enabled) {
     req.url = std::format("{}/repos/{}/releases/latest", api_env && *api_env ? api_env : "https://api.github.com",
                           repo_env && *repo_env ? repo_env : "nikolas-chambers/shaman-cli");
     req.headers = {{"Accept", "application/vnd.github+json"}};
-    req.timeout_s = 3;
+    req.timeout_s = 15;
     auto res = http::send(req);
     if (res && res->status == 200) {
       try {
